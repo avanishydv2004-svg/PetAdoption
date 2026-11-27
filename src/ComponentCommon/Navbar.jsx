@@ -73,6 +73,7 @@ const Navbar = () => {
         <Link to="/products">Products</Link>
         <Link to="/wishlist">Wishlist ({wishlist.length})</Link>
         <Link to="/cart">Cart ({cart.length})</Link>
+        {user && <Link to="/order-history">My Orders</Link>}
         <button onClick={toggleTheme} className="theme-toggle-btn">
           {isDark ? "☀️" : "🌙"}
         </button>

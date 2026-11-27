@@ -79,6 +79,7 @@ const AdoptForm = () => {
         petId: p.id,
         petName: p.name,
         petImage: p.image,
+        unitPrice: p.fee,
         quantity: p.quantity,
         userEmail: currentUser?.email || currentUser?.username || "guest",
         ...formData,

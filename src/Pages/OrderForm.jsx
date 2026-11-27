@@ -55,6 +55,7 @@ const OrderForm = () => {
         productId: p.id,
         productName: p.name,
         productImage: p.image,
+        unitPrice: p.fee,
         quantity: p.quantity,
         userEmail: currentUser?.email || currentUser?.username || "guest",
         ...formData,

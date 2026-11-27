@@ -16,6 +16,7 @@ import Payment from "./Payment";
 import ProductPayment from "./ProductPayment";
 import Confirmation from "./Confirmation";
 import ProductConfirmation from "./ProductConfirmation";
+import OrderHistory from "./OrderHistory";
 import Login from "./Login";
 import Register from "./Register";
 import UserDashboard from "./UserDashboard";
@@ -46,6 +47,14 @@ const AppRouter = () => {
           element={
             <ProtectedRoute>
               <Wishlist />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="order-history"
+          element={
+            <ProtectedRoute>
+              <OrderHistory />
             </ProtectedRoute>
           }
         />

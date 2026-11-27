@@ -3,6 +3,8 @@ import { useState, useEffect } from "react";
 const ManageRequests = () => {
   const [requests, setRequests] = useState([]);
   const [selectedRequest, setSelectedRequest] = useState(null);
+  const [petIdSearch, setPetIdSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("All");
 
   useEffect(() => {
     const saved = JSON.parse(localStorage.getItem("adoptionRequests") || "[]");
@@ -19,27 +21,64 @@ const ManageRequests = () => {
     localStorage.setItem("adoptionRequests", JSON.stringify(updated));
   };
 
+  const filteredRequests = requests.filter((req) => {
+    const matchesPetId =
+      petIdSearch.trim() === "" || String(req.petId).includes(petIdSearch.trim());
+
+    const isAdopted = req.status === "Adopted";
+    const matchesStatus =
+      statusFilter === "All" ||
+      (statusFilter === "Adopted" && isAdopted) ||
+      (statusFilter === "Not Adopted" && !isAdopted);
+
+    return matchesPetId && matchesStatus;
+  });
+
   return (
     <div className="manage-page">
       <h1>Manage Adoption Requests</h1>
 
+      <div className="filters">
+        <input
+          type="text"
+          placeholder="Search by Pet ID..."
+          value={petIdSearch}
+          onChange={(e) => setPetIdSearch(e.target.value)}
+        />
+
+        <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+          <option value="All">All Status</option>
+          <option value="Adopted">Adopted</option>
+          <option value="Not Adopted">Not Adopted</option>
+        </select>
+      </div>
+
       {requests.length === 0 ? (
         <p>No adoption requests yet.</p>
+      ) : filteredRequests.length === 0 ? (
+        <p>No requests match your search.</p>
       ) : (
         <table className="admin-table">
           <thead>
             <tr>
-              <th>Pet</th><th>Applicant</th><th>Phone</th><th>Address</th><th>Status</th><th>Actions</th>
+              <th>Pet</th>
+              <th>Pet ID</th>
+              <th>Applicant</th>
+              <th>Phone</th>
+              <th>Address</th>
+              <th>Status</th>
+              <th>Actions</th>
             </tr>
           </thead>
           <tbody>
-            {requests.map((req) => {
+            {filteredRequests.map((req) => {
               const isAdopted = req.status === "Adopted";
               return (
                 <tr key={req.id}>
                   <td>
                     <img src={req.petImage} alt={req.petName} className="table-img" /> {req.petName}
                   </td>
+                  <td><strong>{req.petId}</strong></td>
                   <td>{req.fullName}</td>
                   <td>{req.mobile}</td>
                   <td>{req.address}</td>
