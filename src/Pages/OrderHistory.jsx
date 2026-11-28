@@ -21,6 +21,13 @@ const getPaymentModeLabel = (order) => {
   return order.orderType === "pet" ? "Pay at Adoption Center" : "Cash on Delivery";
 };
 
+const formatDate = (timestamp) =>
+  new Date(timestamp).toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+
 const OrderHistory = () => {
   const [orders, setOrders] = useState([]);
   const [selectedOrder, setSelectedOrder] = useState(null);
@@ -32,28 +39,48 @@ const OrderHistory = () => {
     const myKey = currentUser?.email || currentUser?.username;
 
     const adminPets = JSON.parse(localStorage.getItem("adminPets"));
-    const petList = adminPets && adminPets.length ? adminPets : pets;
+    const petList = [...(adminPets && adminPets.length ? adminPets : []), ...pets];
 
     const adminProducts = JSON.parse(localStorage.getItem("adminProducts"));
-    const productList = adminProducts && adminProducts.length ? adminProducts : products;
+    const productList = [
+      ...(adminProducts && adminProducts.length ? adminProducts : []),
+      ...products,
+    ];
 
     const adoptionRequests = JSON.parse(localStorage.getItem("adoptionRequests") || "[]");
     const productRequests = JSON.parse(localStorage.getItem("productRequests") || "[]");
 
-    const formatDate = (timestamp) =>
-      new Date(timestamp).toLocaleDateString("en-IN", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-      });
+    // Price dhundho: saved price -> ID se match -> naam se match
+    const resolveUnitPrice = (request, list, idKey, nameKey) => {
+      if (typeof request.unitPrice === "number") return request.unitPrice;
+      const found =
+        list.find((item) => item.id === request[idKey]) ||
+        list.find((item) => item.name === request[nameKey]);
+      return found ? found.fee : null;
+    };
 
-    // Purani price (jo kharidte waqt save hui) ko priority, warna current price fallback
-    const petOrders = adoptionRequests
+    // Jo purane records me price nahi thi, unme ab save kar do (hamesha ke liye lock)
+    const lockPrices = (requestList, list, idKey, nameKey, storageKey) => {
+      let changed = false;
+      const fixed = requestList.map((r) => {
+        if (typeof r.unitPrice === "number") return r;
+        const price = resolveUnitPrice(r, list, idKey, nameKey);
+        if (price === null) return r;
+        changed = true;
+        return { ...r, unitPrice: price };
+      });
+      if (changed) localStorage.setItem(storageKey, JSON.stringify(fixed));
+      return fixed;
+    };
+
+    const fixedAdoption = lockPrices(adoptionRequests, petList, "petId", "petName", "adoptionRequests");
+    const fixedProducts = lockPrices(productRequests, productList, "productId", "productName", "productRequests");
+
+    const petOrders = fixedAdoption
       .filter((r) => r.userEmail === myKey)
       .map((r) => {
-        const pet = petList.find((p) => p.id === r.petId);
         const quantity = r.quantity || 1;
-        const unitPrice = r.unitPrice ?? (pet ? pet.fee : 0);
+        const unitPrice = typeof r.unitPrice === "number" ? r.unitPrice : 0;
         return {
           orderType: "pet",
           requestId: r.id,
@@ -72,12 +99,11 @@ const OrderHistory = () => {
         };
       });
 
-    const productOrders = productRequests
+    const productOrders = fixedProducts
       .filter((r) => r.userEmail === myKey)
       .map((r) => {
-        const product = productList.find((p) => p.id === r.productId);
         const quantity = r.quantity || 1;
-        const unitPrice = r.unitPrice ?? (product ? product.fee : 0);
+        const unitPrice = typeof r.unitPrice === "number" ? r.unitPrice : 0;
         return {
           orderType: "product",
           requestId: r.id,

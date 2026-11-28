@@ -11,11 +11,9 @@ const ManageRequests = () => {
     setRequests(saved);
   }, []);
 
-  const toggleAdoptStatus = (id) => {
+  const markAsAdopted = (id) => {
     const updated = requests.map((r) =>
-      r.id === id
-        ? { ...r, status: r.status === "Adopted" ? "Not Adopted" : "Adopted" }
-        : r
+      r.id === id && r.status !== "Adopted" ? { ...r, status: "Adopted" } : r
     );
     setRequests(updated);
     localStorage.setItem("adoptionRequests", JSON.stringify(updated));
@@ -87,8 +85,10 @@ const ManageRequests = () => {
                   </td>
                   <td className="action-cell">
                     <button
-                      onClick={() => toggleAdoptStatus(req.id)}
+                      onClick={() => markAsAdopted(req.id)}
                       className={`toggle-status-btn ${isAdopted ? "toggle-on" : "toggle-off"}`}
+                      style={{ cursor: isAdopted ? "default" : "pointer" }}
+                      title={isAdopted ? "Already adopted" : "Click to mark as adopted"}
                     >
                       {isAdopted ? "Adopted" : "Not Adopted"}
                     </button>

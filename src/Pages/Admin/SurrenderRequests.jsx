@@ -9,11 +9,9 @@ const SurrenderRequests = () => {
     setRequests(saved);
   }, []);
 
-  const toggleReviewed = (id) => {
+  const markAsReviewed = (id) => {
     const updated = requests.map((r) =>
-      r.id === id
-        ? { ...r, status: r.status === "Reviewed" ? "Pending" : "Reviewed" }
-        : r
+      r.id === id && r.status !== "Reviewed" ? { ...r, status: "Reviewed" } : r
     );
     setRequests(updated);
     localStorage.setItem("surrenderRequests", JSON.stringify(updated));
@@ -29,7 +27,12 @@ const SurrenderRequests = () => {
         <table className="admin-table">
           <thead>
             <tr>
-              <th>Animal</th><th>Submitted By</th><th>Contact</th><th>Location</th><th>Status</th><th>Actions</th>
+              <th>Animal</th>
+              <th>Submitted By</th>
+              <th>Contact</th>
+              <th>Location</th>
+              <th>Status</th>
+              <th>Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -37,15 +40,21 @@ const SurrenderRequests = () => {
               const isReviewed = req.status === "Reviewed";
               return (
                 <tr key={req.id}>
-                  <td>{req.petType} {req.petName ? `(${req.petName})` : ""}</td>
+                  <td>
+                    {req.petType} {req.petName ? `(${req.petName})` : ""}
+                  </td>
                   <td>{req.submittedBy}</td>
                   <td>{req.contactNumber}</td>
                   <td>{req.foundLocation}</td>
-                  <td className={isReviewed ? "status-approved" : "status-pending"}>{req.status}</td>
+                  <td className={isReviewed ? "status-approved" : "status-pending"}>
+                    {req.status}
+                  </td>
                   <td className="action-cell">
                     <button
-                      onClick={() => toggleReviewed(req.id)}
+                      onClick={() => markAsReviewed(req.id)}
                       className={`toggle-status-btn ${isReviewed ? "toggle-on" : "toggle-off"}`}
+                      style={{ cursor: isReviewed ? "default" : "pointer" }}
+                      title={isReviewed ? "Already reviewed" : "Click to mark as reviewed"}
                     >
                       {isReviewed ? "Reviewed" : "Pending"}
                     </button>
@@ -72,6 +81,7 @@ const SurrenderRequests = () => {
               <p><strong>Request ID:</strong> {selectedRequest.id}</p>
               <p><strong>Submitted By:</strong> {selectedRequest.submittedBy}</p>
               <p><strong>Contact Number:</strong> {selectedRequest.contactNumber}</p>
+              <p><strong>Status:</strong> {selectedRequest.status}</p>
             </div>
 
             <div className="confirmation-section">

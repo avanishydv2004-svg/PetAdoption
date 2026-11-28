@@ -11,11 +11,9 @@ const ProductRequests = () => {
     setRequests(saved);
   }, []);
 
-  const toggleDelivered = (id) => {
+  const markAsDelivered = (id) => {
     const updated = requests.map((r) =>
-      r.id === id
-        ? { ...r, status: r.status === "Delivered" ? "Pending" : "Delivered" }
-        : r
+      r.id === id && r.status !== "Delivered" ? { ...r, status: "Delivered" } : r
     );
     setRequests(updated);
     localStorage.setItem("productRequests", JSON.stringify(updated));
@@ -86,8 +84,10 @@ const ProductRequests = () => {
                   <td className={isDelivered ? "status-approved" : "status-pending"}>{req.status}</td>
                   <td className="action-cell">
                     <button
-                      onClick={() => toggleDelivered(req.id)}
+                      onClick={() => markAsDelivered(req.id)}
                       className={`toggle-status-btn ${isDelivered ? "toggle-on" : "toggle-off"}`}
+                      style={{ cursor: isDelivered ? "default" : "pointer" }}
+                      title={isDelivered ? "Already delivered" : "Click to mark as delivered"}
                     >
                       {isDelivered ? "Delivered" : "Pending"}
                     </button>
@@ -158,5 +158,5 @@ const ProductRequests = () => {
     </div>
   );
 };
-
+//end
 export default ProductRequests;
