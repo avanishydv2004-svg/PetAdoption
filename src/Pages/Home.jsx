@@ -1,8 +1,28 @@
+import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import pets from "../data/pets";
+import { getAllPets } from "../services/petService";
+import { getApiError } from "../services/apiHelper";
 
 const Home = () => {
-  const featuredPets = pets.slice(0, 3);
+  const [featuredPets, setFeaturedPets] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const loadPets = async () => {
+      try {
+        const data = await getAllPets();
+        // Pehle 3 available pets
+        setFeaturedPets(data.filter((pet) => pet.status === "Available").slice(0, 3));
+      } catch (err) {
+        setError(getApiError(err).message);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    loadPets();
+  }, []);
 
   return (
     <div className="home-container">
@@ -16,6 +36,13 @@ const Home = () => {
 
       <section className="featured-section">
         <h2>Featured Pets</h2>
+
+        {loading && <p className="not-found">Loading pets...</p>}
+        {!loading && error && <p className="not-found">{error}</p>}
+        {!loading && !error && featuredPets.length === 0 && (
+          <p className="not-found">No pets available right now.</p>
+        )}
+
         <div className="pets-grid">
           {featuredPets.map((pet) => (
             <div className="pet-card" key={pet.id}>

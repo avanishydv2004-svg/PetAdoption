@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
-import pets from "../data/pets";
-import products from "../data/products";
+import { getUserAdoptions } from "../services/adoptionService";
+import { getUserProductRequests } from "../services/productRequestService";
+import { getApiError } from "../services/apiHelper";
 
 const getPaymentInfo = (order) => {
   if (order.paymentStatus === "Paid") {
@@ -28,102 +29,89 @@ const formatDate = (timestamp) =>
     year: "numeric",
   });
 
+// Backend ki adoption request ko table ke row me badalta hai
+const toPetOrder = (r) => {
+  const quantity = r.quantity || 1;
+
+  return {
+    orderType: "pet",
+    requestId: r.id,
+    createdAt: r.createdAt,
+    date: formatDate(r.createdAt),
+    itemId: r.petId,
+    name: r.petName,
+    image: r.petImage,
+    quantity,
+    unitPrice: r.unitPrice,
+    amount: r.unitPrice * quantity,
+    paymentStatus: r.paymentStatus,
+    paymentMode: r.paymentMode,
+    upiId: r.upiId,
+    status: r.status,
+    raw: r,
+  };
+};
+
+// Backend ki product request ko table ke row me badalta hai
+const toProductOrder = (r) => {
+  const quantity = r.quantity || 1;
+
+  return {
+    orderType: "product",
+    requestId: r.id,
+    createdAt: r.createdAt,
+    date: formatDate(r.createdAt),
+    itemId: r.productId,
+    name: r.productName,
+    image: r.productImage,
+    quantity,
+    unitPrice: r.unitPrice,
+    amount: r.unitPrice * quantity,
+    paymentStatus: r.paymentStatus,
+    paymentMode: r.paymentMode,
+    upiId: r.upiId,
+    status: r.status,
+    raw: r,
+  };
+};
+
 const OrderHistory = () => {
   const [orders, setOrders] = useState([]);
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [typeFilter, setTypeFilter] = useState("All");
   const [paymentFilter, setPaymentFilter] = useState("All");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    const currentUser = JSON.parse(localStorage.getItem("currentUser"));
-    const myKey = currentUser?.email || currentUser?.username;
+    const loadOrders = async () => {
+      const user = JSON.parse(localStorage.getItem("currentUser"));
 
-    const adminPets = JSON.parse(localStorage.getItem("adminPets"));
-    const petList = [...(adminPets && adminPets.length ? adminPets : []), ...pets];
+      if (!user || !user.id) {
+        setError("Please logout and login again.");
+        setLoading(false);
+        return;
+      }
 
-    const adminProducts = JSON.parse(localStorage.getItem("adminProducts"));
-    const productList = [
-      ...(adminProducts && adminProducts.length ? adminProducts : []),
-      ...products,
-    ];
+      try {
+        const [adoptions, productOrders] = await Promise.all([
+          getUserAdoptions(user.id),
+          getUserProductRequests(user.id),
+        ]);
 
-    const adoptionRequests = JSON.parse(localStorage.getItem("adoptionRequests") || "[]");
-    const productRequests = JSON.parse(localStorage.getItem("productRequests") || "[]");
+        const all = [...adoptions.map(toPetOrder), ...productOrders.map(toProductOrder)].sort(
+          (a, b) => b.createdAt - a.createdAt
+        );
 
-    // Price dhundho: saved price -> ID se match -> naam se match
-    const resolveUnitPrice = (request, list, idKey, nameKey) => {
-      if (typeof request.unitPrice === "number") return request.unitPrice;
-      const found =
-        list.find((item) => item.id === request[idKey]) ||
-        list.find((item) => item.name === request[nameKey]);
-      return found ? found.fee : null;
+        setOrders(all);
+      } catch (err) {
+        setError(getApiError(err).message);
+      } finally {
+        setLoading(false);
+      }
     };
 
-    // Jo purane records me price nahi thi, unme ab save kar do (hamesha ke liye lock)
-    const lockPrices = (requestList, list, idKey, nameKey, storageKey) => {
-      let changed = false;
-      const fixed = requestList.map((r) => {
-        if (typeof r.unitPrice === "number") return r;
-        const price = resolveUnitPrice(r, list, idKey, nameKey);
-        if (price === null) return r;
-        changed = true;
-        return { ...r, unitPrice: price };
-      });
-      if (changed) localStorage.setItem(storageKey, JSON.stringify(fixed));
-      return fixed;
-    };
-
-    const fixedAdoption = lockPrices(adoptionRequests, petList, "petId", "petName", "adoptionRequests");
-    const fixedProducts = lockPrices(productRequests, productList, "productId", "productName", "productRequests");
-
-    const petOrders = fixedAdoption
-      .filter((r) => r.userEmail === myKey)
-      .map((r) => {
-        const quantity = r.quantity || 1;
-        const unitPrice = typeof r.unitPrice === "number" ? r.unitPrice : 0;
-        return {
-          orderType: "pet",
-          requestId: r.id,
-          date: formatDate(r.id),
-          itemId: r.petId,
-          name: r.petName,
-          image: r.petImage,
-          quantity,
-          unitPrice,
-          amount: unitPrice * quantity,
-          paymentStatus: r.paymentStatus,
-          paymentMode: r.paymentMode,
-          upiId: r.upiId,
-          status: r.status,
-          raw: r,
-        };
-      });
-
-    const productOrders = fixedProducts
-      .filter((r) => r.userEmail === myKey)
-      .map((r) => {
-        const quantity = r.quantity || 1;
-        const unitPrice = typeof r.unitPrice === "number" ? r.unitPrice : 0;
-        return {
-          orderType: "product",
-          requestId: r.id,
-          date: formatDate(r.id),
-          itemId: r.productId,
-          name: r.productName,
-          image: r.productImage,
-          quantity,
-          unitPrice,
-          amount: unitPrice * quantity,
-          paymentStatus: r.paymentStatus,
-          paymentMode: r.paymentMode,
-          upiId: r.upiId,
-          status: r.status,
-          raw: r,
-        };
-      });
-
-    const all = [...petOrders, ...productOrders].sort((a, b) => b.requestId - a.requestId);
-    setOrders(all);
+    loadOrders();
   }, []);
 
   const filteredOrders = orders.filter((order) => {
@@ -204,15 +192,22 @@ Visiting Hours: 10:00 AM to 06:00 PM (Mon - Sat)`
         </select>
       </div>
 
-      <p className="hint-text">
-        Total Records: {orders.length} | Paid: {paidCount} | Not Paid: {notPaidCount}
-      </p>
+      {!loading && !error && (
+        <p className="hint-text">
+          Total Records: {orders.length} | Paid: {paidCount} | Not Paid: {notPaidCount}
+        </p>
+      )}
 
-      {orders.length === 0 ? (
+      {loading && <p className="not-found">Loading your orders...</p>}
+      {!loading && error && <p className="not-found">{error}</p>}
+      {!loading && !error && orders.length === 0 && (
         <p>You haven't adopted or ordered anything yet.</p>
-      ) : filteredOrders.length === 0 ? (
+      )}
+      {!loading && !error && orders.length > 0 && filteredOrders.length === 0 && (
         <p>No records match your filters.</p>
-      ) : (
+      )}
+
+      {!loading && !error && filteredOrders.length > 0 && (
         <table className="admin-table">
           <thead>
             <tr>
@@ -340,5 +335,5 @@ Visiting Hours: 10:00 AM to 06:00 PM (Mon - Sat)`
     </div>
   );
 };
-//frontend end
+
 export default OrderHistory;

@@ -1,15 +1,19 @@
-import { useParams, useNavigate } from "react-router-dom";
-import { useState, useEffect } from "react";
-import pets from "../data/pets";
+import { useEffect, useState } from "react";
+import { useNavigate, Link } from "react-router-dom";
 import { useCart } from "../context/CartContext";
+import { createAdoptionRequests } from "../services/adoptionService";
+import { getApiError } from "../services/apiHelper";
+
+const FORM_FIELDS = ["fullName", "email", "mobile", "address", "reason"];
 
 const AdoptForm = () => {
-  const { id } = useParams();
   const navigate = useNavigate();
-  const { cart } = useCart();
+  const { cart, syncCart } = useCart();
+  const user = JSON.parse(localStorage.getItem("currentUser"));
 
-  const [pet, setPet] = useState(null);
-  const [petsToAdopt, setPetsToAdopt] = useState([]);
+  // Adoption me sirf pets jayenge (products Order form se)
+  const petsToAdopt = cart.filter((item) => item.itemType === "pet");
+
   const [formData, setFormData] = useState({
     fullName: "",
     email: "",
@@ -20,28 +24,36 @@ const AdoptForm = () => {
     reason: "",
   });
   const [errors, setErrors] = useState({});
+  const [pageError, setPageError] = useState("");
+  const [notices, setNotices] = useState([]);
+  const [submitting, setSubmitting] = useState(false);
 
-  const isCartMode = !id;
-
+  // Form khulte hi taaza price aur stock lao
   useEffect(() => {
-    if (isCartMode) {
-      setPetsToAdopt(cart);
-    } else {
-      const adminPets = JSON.parse(localStorage.getItem("adminPets"));
-      const source = adminPets && adminPets.length ? adminPets : pets;
-      const foundPet = source.find((p) => p.id === parseInt(id));
-      setPet(foundPet);
-      setPetsToAdopt(foundPet ? [{ ...foundPet, quantity: 1 }] : []);
-    }
-  }, [id, isCartMode, cart]);
+    let active = true;
+
+    syncCart()
+      .then((list) => {
+        if (active) {
+          setNotices(list);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
     setErrors({ ...errors, [e.target.name]: "" });
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    setPageError("");
+
     const newErrors = {};
 
     if (!formData.fullName.trim()) {
@@ -70,34 +82,52 @@ const AdoptForm = () => {
       return;
     }
 
-    const currentUser = JSON.parse(localStorage.getItem("currentUser"));
-    const requests = JSON.parse(localStorage.getItem("adoptionRequests") || "[]");
+    if (!user || !user.id) {
+      setPageError("Please logout and login again.");
+      return;
+    }
 
-    petsToAdopt.forEach((p) => {
-      requests.push({
-        id: Date.now() + p.id,
-        petId: p.id,
-        petName: p.name,
-        petImage: p.image,
-        unitPrice: p.fee,
-        quantity: p.quantity,
-        userEmail: currentUser?.email || currentUser?.username || "guest",
+    setSubmitting(true);
+
+    try {
+      const requests = await createAdoptionRequests({
+        userId: user.id,
         ...formData,
-        status: "Pending",
+        items: petsToAdopt.map((pet) => ({ itemId: pet.id, quantity: pet.quantity })),
       });
-    });
 
-    localStorage.setItem("adoptionRequests", JSON.stringify(requests));
+      navigate("/payment-cart", { state: { requests } });
+    } catch (error) {
+      const { fieldErrors, message } = getApiError(error);
 
-    if (isCartMode) {
-      navigate("/payment-cart", { state: { formData, items: petsToAdopt } });
-    } else {
-      navigate(`/payment/${pet.id}`, { state: { formData, items: petsToAdopt } });
+      const formErrors = {};
+      const otherMessages = [];
+
+      Object.entries(fieldErrors).forEach(([field, msg]) => {
+        if (FORM_FIELDS.includes(field)) {
+          formErrors[field] = msg;
+        } else {
+          otherMessages.push(msg);
+        }
+      });
+
+      setErrors(formErrors);
+      setPageError([message, ...otherMessages].filter(Boolean).join(" "));
+
+      // Stock ya price badla ho to cart taaza kar do
+      syncCart().then(setNotices).catch(() => {});
+    } finally {
+      setSubmitting(false);
     }
   };
 
   if (petsToAdopt.length === 0) {
-    return <p className="not-found">No pet found to adopt.</p>;
+    return (
+      <div className="not-found">
+        <p>No pets in your cart to adopt.</p>
+        <Link to="/cart" className="btn-primary">Go to Cart</Link>
+      </div>
+    );
   }
 
   const totalFee = petsToAdopt.reduce((sum, p) => sum + p.fee * p.quantity, 0);
@@ -105,7 +135,7 @@ const AdoptForm = () => {
   return (
     <div className="form-container">
       <form className="auth-form" onSubmit={handleSubmit}>
-        <h2>{isCartMode ? "Adopt Selected Pets" : `Adopt ${pet.name}`}</h2>
+        <h2>Adopt Selected Pets</h2>
 
         <div className="adopt-pet-list">
           {petsToAdopt.map((p) => (
@@ -117,6 +147,15 @@ const AdoptForm = () => {
         </div>
 
         <p className="hint-text">Total Adoption Fee: ₹{totalFee}</p>
+
+        {notices.length > 0 && (
+          <div className="pickup-box">
+            <h3 className="section-title">⚠️ Cart Updated</h3>
+            {notices.map((notice, index) => (
+              <p key={index}>{notice}</p>
+            ))}
+          </div>
+        )}
 
         <label className="field-label">Full Name</label>
         <input
@@ -183,7 +222,11 @@ const AdoptForm = () => {
         />
         {errors.reason && <p className="error-text">{errors.reason}</p>}
 
-        <button type="submit">Submit & Proceed to Payment</button>
+        {pageError && <p className="error-text">{pageError}</p>}
+
+        <button type="submit" disabled={submitting}>
+          {submitting ? "Submitting..." : "Submit & Proceed to Payment"}
+        </button>
       </form>
     </div>
   );

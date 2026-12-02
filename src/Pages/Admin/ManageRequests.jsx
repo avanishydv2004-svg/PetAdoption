@@ -1,22 +1,59 @@
 import { useState, useEffect } from "react";
+import { getAllAdoptions, markAsAdopted } from "../../services/adoptionService";
+import { getApiError } from "../../services/apiHelper";
+
+const formatDate = (timestamp) =>
+  new Date(timestamp).toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+
+const getPaymentBadge = (paymentStatus) => {
+  if (paymentStatus === "Paid") {
+    return { label: "PAID", color: "var(--accent-green)" };
+  }
+  if (paymentStatus === "Reserved") {
+    return { label: "RESERVED", color: "var(--accent-yellow)" };
+  }
+  return { label: "NOT PAID", color: "var(--accent-red)" };
+};
 
 const ManageRequests = () => {
   const [requests, setRequests] = useState([]);
   const [selectedRequest, setSelectedRequest] = useState(null);
   const [petIdSearch, setPetIdSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
+  const [loading, setLoading] = useState(true);
+  const [pageError, setPageError] = useState("");
 
   useEffect(() => {
-    const saved = JSON.parse(localStorage.getItem("adoptionRequests") || "[]");
-    setRequests(saved);
+    const loadRequests = async () => {
+      try {
+        setRequests(await getAllAdoptions());
+      } catch (error) {
+        setPageError(getApiError(error).message);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    loadRequests();
   }, []);
 
-  const markAsAdopted = (id) => {
-    const updated = requests.map((r) =>
-      r.id === id && r.status !== "Adopted" ? { ...r, status: "Adopted" } : r
-    );
-    setRequests(updated);
-    localStorage.setItem("adoptionRequests", JSON.stringify(updated));
+  // "Adopted" button: ek baar hone ke baad kuch nahi badalta
+  const handleAdopt = async (request) => {
+    if (request.status === "Adopted") {
+      return;
+    }
+
+    try {
+      const updated = await markAsAdopted(request.id);
+      setRequests((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+      setPageError("");
+    } catch (error) {
+      setPageError(getApiError(error).message);
+    }
   };
 
   const filteredRequests = requests.filter((req) => {
@@ -51,11 +88,14 @@ const ManageRequests = () => {
         </select>
       </div>
 
-      {requests.length === 0 ? (
-        <p>No adoption requests yet.</p>
-      ) : filteredRequests.length === 0 ? (
+      {pageError && <p className="error-text">{pageError}</p>}
+      {loading && <p>Loading requests...</p>}
+      {!loading && !pageError && requests.length === 0 && <p>No adoption requests yet.</p>}
+      {!loading && requests.length > 0 && filteredRequests.length === 0 && (
         <p>No requests match your search.</p>
-      ) : (
+      )}
+
+      {!loading && filteredRequests.length > 0 && (
         <table className="admin-table">
           <thead>
             <tr>
@@ -64,6 +104,7 @@ const ManageRequests = () => {
               <th>Applicant</th>
               <th>Phone</th>
               <th>Address</th>
+              <th>Payment</th>
               <th>Status</th>
               <th>Actions</th>
             </tr>
@@ -71,6 +112,9 @@ const ManageRequests = () => {
           <tbody>
             {filteredRequests.map((req) => {
               const isAdopted = req.status === "Adopted";
+              const canAdopt = Boolean(req.paymentStatus);
+              const badge = getPaymentBadge(req.paymentStatus);
+
               return (
                 <tr key={req.id}>
                   <td>
@@ -80,21 +124,41 @@ const ManageRequests = () => {
                   <td>{req.fullName}</td>
                   <td>{req.mobile}</td>
                   <td>{req.address}</td>
+                  <td>
+                    <span className="status-badge" style={{ backgroundColor: badge.color }}>
+                      {badge.label}
+                    </span>
+                  </td>
                   <td className={isAdopted ? "status-approved" : "status-pending"}>
-                    {req.status}
+                    {isAdopted ? "Adopted" : "Not Adopted"}
                   </td>
                   <td className="action-cell">
                     <button
-                      onClick={() => markAsAdopted(req.id)}
+                      onClick={() => handleAdopt(req)}
+                      disabled={!isAdopted && !canAdopt}
                       className={`toggle-status-btn ${isAdopted ? "toggle-on" : "toggle-off"}`}
-                      style={{ cursor: isAdopted ? "default" : "pointer" }}
-                      title={isAdopted ? "Already adopted" : "Click to mark as adopted"}
+                      style={{
+                        cursor: isAdopted ? "default" : canAdopt ? "pointer" : "not-allowed",
+                        opacity: !isAdopted && !canAdopt ? 0.5 : 1,
+                      }}
+                      title={
+                        isAdopted
+                          ? "Already adopted"
+                          : canAdopt
+                          ? "Click to mark as adopted"
+                          : "Payment not completed yet"
+                      }
                     >
                       {isAdopted ? "Adopted" : "Not Adopted"}
                     </button>
                     <button onClick={() => setSelectedRequest(req)} className="btn-view-details">
                       View Details
                     </button>
+                    {!isAdopted && !canAdopt && (
+                      <small style={{ width: "100%", fontSize: "11px", color: "var(--text-faint)" }}>
+                        Waiting for payment
+                      </small>
+                    )}
                   </td>
                 </tr>
               );
@@ -113,13 +177,14 @@ const ManageRequests = () => {
             <div className="confirmation-section">
               <h3 className="section-title">👤 Applicant Information</h3>
               <p><strong>Request ID:</strong> {selectedRequest.id}</p>
-              <p><strong>Full Name:</strong> {selectedRequest.fullName || "N/A"}</p>
-              <p><strong>Email:</strong> {selectedRequest.email || "N/A"}</p>
-              <p><strong>Mobile Number:</strong> {selectedRequest.mobile || "N/A"}</p>
-              <p><strong>Housing Type:</strong> {selectedRequest.housingType || "N/A"}</p>
-              <p><strong>Has Other Pets:</strong> {selectedRequest.hasOtherPets || "N/A"}</p>
-              <p><strong>Residential Address:</strong> {selectedRequest.address || "N/A"}</p>
-              <p><strong>Reason:</strong> {selectedRequest.reason || "N/A"}</p>
+              <p><strong>Date:</strong> {formatDate(selectedRequest.createdAt)}</p>
+              <p><strong>Full Name:</strong> {selectedRequest.fullName}</p>
+              <p><strong>Email:</strong> {selectedRequest.email}</p>
+              <p><strong>Mobile Number:</strong> {selectedRequest.mobile}</p>
+              <p><strong>Housing Type:</strong> {selectedRequest.housingType}</p>
+              <p><strong>Has Other Pets:</strong> {selectedRequest.hasOtherPets}</p>
+              <p><strong>Residential Address:</strong> {selectedRequest.address}</p>
+              <p><strong>Reason:</strong> {selectedRequest.reason}</p>
             </div>
 
             <div className="confirmation-section">
@@ -129,8 +194,12 @@ const ManageRequests = () => {
                 <div className="pet-info-details">
                   <strong>{selectedRequest.petName}</strong>
                   <p>Pet ID: {selectedRequest.petId}</p>
-                  <p>Quantity: {selectedRequest.quantity || 1}</p>
+                  <p>Quantity: {selectedRequest.quantity}</p>
+                  <p>Price per item (at purchase): ₹{selectedRequest.unitPrice}</p>
                 </div>
+                <span className="pet-info-fee">
+                  ₹{selectedRequest.unitPrice * selectedRequest.quantity}
+                </span>
               </div>
             </div>
 
@@ -140,15 +209,20 @@ const ManageRequests = () => {
                 <>
                   <p>
                     <strong>Payment Mode:</strong>{" "}
-                    {selectedRequest.paymentMode === "online" ? "Online Payment (UPI)" : "Pay at Adoption Center"}
+                    {selectedRequest.paymentMode === "online"
+                      ? "Online Payment (UPI)"
+                      : "Pay at Adoption Center"}
                   </p>
                   {selectedRequest.paymentMode === "online" && (
                     <p><strong>UPI ID:</strong> {selectedRequest.upiId}</p>
                   )}
                   <p>
                     <strong>Payment Status:</strong>{" "}
-                    <span className={`status-badge ${selectedRequest.paymentStatus === "Paid" ? "status-paid" : "status-reserved"}`}>
-                      {selectedRequest.paymentStatus?.toUpperCase()}
+                    <span
+                      className="status-badge"
+                      style={{ backgroundColor: getPaymentBadge(selectedRequest.paymentStatus).color }}
+                    >
+                      {getPaymentBadge(selectedRequest.paymentStatus).label}
                     </span>
                   </p>
                 </>

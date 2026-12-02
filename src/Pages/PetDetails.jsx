@@ -1,23 +1,47 @@
 import { useParams, Link } from "react-router-dom";
 import { useEffect, useState } from "react";
-import pets from "../data/pets";
+import { getPetById } from "../services/petService";
+import { getApiError } from "../services/apiHelper";
 import { useCart } from "../context/CartContext";
 
 const PetDetails = () => {
   const { id } = useParams();
   const { addToCart } = useCart();
+
   const [pet, setPet] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [addedMessage, setAddedMessage] = useState(false);
 
   useEffect(() => {
-    const adminPets = JSON.parse(localStorage.getItem("adminPets"));
-    const source = adminPets && adminPets.length ? adminPets : pets;
-    const foundPet = source.find((p) => p.id === parseInt(id));
-    setPet(foundPet);
+    const loadPet = async () => {
+      try {
+        setPet(await getPetById(id));
+        setError("");
+      } catch (err) {
+        setPet(null);
+        setError(err.response?.status === 404 ? "Pet not found." : getApiError(err).message);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    loadPet();
   }, [id]);
 
-  if (!pet) {
-    return <p className="not-found">Pet not found.</p>;
+  if (loading) {
+    return <p className="not-found">Loading pet details...</p>;
+  }
+
+  if (error || !pet) {
+    return (
+      <div>
+        <p className="not-found">{error || "Pet not found."}</p>
+        <p className="not-found">
+          <Link to="/pets" className="back-link">← Back to Pets</Link>
+        </p>
+      </div>
+    );
   }
 
   const handleAddToCart = () => {
@@ -33,6 +57,7 @@ const PetDetails = () => {
       </div>
       <div className="pet-details-info">
         <h1>{pet.name}</h1>
+        <p><strong>Pet ID:</strong> {pet.id}</p>
         <p><strong>Type:</strong> {pet.type}</p>
         <p><strong>Breed:</strong> {pet.breed}</p>
         <p><strong>Age:</strong> {pet.age}</p>
@@ -50,7 +75,7 @@ const PetDetails = () => {
 
         {addedMessage && <p className="success-text">Added to cart!</p>}
 
-        {pet.status === "Available" ? (
+        {pet.status === "Available" && pet.stock > 0 ? (
           <div className="btn-group">
             <button onClick={handleAddToCart} className="btn-secondary">Add to Cart</button>
           </div>

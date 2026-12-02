@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useForm } from "react-hook-form";
-import { useNavigate, Link } from "react-router-dom";
-import users from "../data/users";
+import { useNavigate, useLocation, Link } from "react-router-dom";
+import { loginUser } from "../services/authService";
+import { getApiError } from "../services/apiHelper";
 
 const EyeIcon = () => (
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -19,34 +20,42 @@ const EyeOffIcon = () => (
 
 const Login = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const [showPassword, setShowPassword] = useState(false);
+  const [serverError, setServerError] = useState("");
 
   const {
     register,
     handleSubmit,
     setError,
-    formState: { errors, isValid },
+    formState: { errors, isSubmitting },
   } = useForm({ mode: "onChange" });
 
-  const onSubmit = (data) => {
-    const userFound = users.find((u) => u.username === data.username);
+  const onSubmit = async (data) => {
+    setServerError("");
 
-    if (!userFound) {
-      setError("username", { type: "manual", message: "Invalid username" });
-      return;
-    }
+    try {
+      const user = await loginUser({
+        username: data.username,
+        password: data.password,
+      });
 
-    if (userFound.password !== data.password) {
-      setError("password", { type: "manual", message: "Invalid password" });
-      return;
-    }
+      // Backend ADMIN / USER bhejta hai, baaki project "admin" / "user" maanta hai
+      const currentUser = { ...user, role: user.role.toLowerCase() };
+      localStorage.setItem("currentUser", JSON.stringify(currentUser));
 
-    localStorage.setItem("currentUser", JSON.stringify(userFound));
+      navigate(currentUser.role === "admin" ? "/admin" : "/");
+    } catch (error) {
+      const { fieldErrors, message } = getApiError(error);
 
-    if (userFound.role === "admin") {
-      navigate("/admin");
-    } else {
-      navigate("/");
+      // Galti usi input ke niche dikhegi
+      Object.entries(fieldErrors).forEach(([field, msg]) => {
+        setError(field, { type: "server", message: msg });
+      });
+
+      if (message) {
+        setServerError(message);
+      }
     }
   };
 
@@ -54,6 +63,10 @@ const Login = () => {
     <div className="form-container">
       <form className="auth-form" onSubmit={handleSubmit(onSubmit)} autoComplete="off">
         <h2>Login</h2>
+
+        {location.state?.registered && (
+          <p className="success-text">Registration successful! Please login.</p>
+        )}
 
         <label className="field-label">Username</label>
         <input
@@ -78,7 +91,12 @@ const Login = () => {
         </div>
         {errors.password && <p className="error-text">{errors.password.message}</p>}
 
-        <button type="submit">Login</button>
+        <button type="submit" disabled={isSubmitting}>
+          {isSubmitting ? "Logging in..." : "Login"}
+        </button>
+
+        {serverError && <p className="error-text">{serverError}</p>}
+
         <p>
           Don't have an account? <Link to="/register">Register here</Link>
         </p>
@@ -86,5 +104,5 @@ const Login = () => {
     </div>
   );
 };
-//complete this project
+
 export default Login;

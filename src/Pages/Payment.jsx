@@ -1,122 +1,78 @@
-import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { useState } from "react";
+import { useNavigate, useLocation, Link } from "react-router-dom";
 import { useCart } from "../context/CartContext";
-import pets from "../data/pets";
+import { payForAdoptions } from "../services/adoptionService";
+import { getApiError } from "../services/apiHelper";
 
 const Payment = () => {
-  const { id } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
-  const { cart, clearCart, removeFromCart } = useCart();
+  const { cart, clearCartByType, syncCart } = useCart();
+  const user = JSON.parse(localStorage.getItem("currentUser"));
+
+  // Adopt form submit hone par backend ki bani hui requests yahan aati hain
+  const requests = location.state?.requests || [];
+
   const [paymentMethod, setPaymentMethod] = useState("online");
   const [upiId, setUpiId] = useState("");
   const [upiError, setUpiError] = useState("");
+  const [payError, setPayError] = useState("");
+  const [paying, setPaying] = useState(false);
 
-  const isCartMode = !id;
-  const pet = !isCartMode ? pets.find((p) => p.id === parseInt(id)) : null;
+  if (requests.length === 0) {
+    return (
+      <div className="not-found">
+        <p>No order data found.</p>
+        <Link to="/cart" className="btn-primary">Go to Cart</Link>
+      </div>
+    );
+  }
 
-  const passedItems = location.state?.items;
-  const formData = location.state?.formData || {};
+  const totalFee = requests.reduce((sum, r) => sum + r.unitPrice * r.quantity, 0);
 
-  const items =
-    passedItems && passedItems.length
-      ? passedItems
-      : isCartMode
-      ? cart
-      : pet
-      ? [{ ...pet, quantity: 1 }]
-      : [];
-
-  const totalFee = items.reduce((sum, p) => sum + p.fee * p.quantity, 0);
-
-  const updateRequestsWithPayment = (finalStatus) => {
-    const requests = JSON.parse(localStorage.getItem("adoptionRequests") || "[]");
-    const currentUser = JSON.parse(localStorage.getItem("currentUser"));
-    const userEmail = currentUser?.email || currentUser?.username || "guest";
-    const petIds = items.map((p) => p.id);
-
-    const updatedRequests = requests.map((req) => {
-      if (
-        req.userEmail === userEmail &&
-        petIds.includes(req.petId) &&
-        req.status === "Pending"
-      ) {
-        return {
-          ...req,
-          paymentMode: paymentMethod,
-          upiId: paymentMethod === "online" ? upiId : "",
-          paymentStatus: finalStatus,
-          status: finalStatus === "Paid" ? "Approved" : "Pending",
-        };
-      }
-      return req;
-    });
-
-    localStorage.setItem("adoptionRequests", JSON.stringify(updatedRequests));
-  };
-
-  const reduceStockAfterPurchase = () => {
-    const savedAdminPets = JSON.parse(localStorage.getItem("adminPets"));
-    const basePets = savedAdminPets && savedAdminPets.length ? savedAdminPets : pets;
-
-    const updatedPets = basePets.map((p) => {
-      const purchasedItem = items.find((item) => item.id === p.id);
-      if (purchasedItem) {
-        const newStock = Math.max(0, (p.stock || 0) - purchasedItem.quantity);
-        return {
-          ...p,
-          stock: newStock,
-          status: newStock === 0 ? "Adopted" : p.status,
-        };
-      }
-      return p;
-    });
-
-    localStorage.setItem("adminPets", JSON.stringify(updatedPets));
-  };
-
-  const handlePayment = (e) => {
-    e.preventDefault();
+  const handlePayment = async () => {
     setUpiError("");
+    setPayError("");
 
-    let finalStatus = "";
-
-    if (paymentMethod === "online") {
-      const upiPattern = /^[\w.-]+@[\w.-]+$/;
-      if (!upiPattern.test(upiId)) {
-        setUpiError("Enter a valid UPI ID (e.g. name@upi)");
-        return;
-      }
-      finalStatus = "Paid";
-    } else {
-      finalStatus = "Reserved";
+    if (paymentMethod === "online" && !/^[\w.-]+@[\w.-]+$/.test(upiId)) {
+      setUpiError("Enter a valid UPI ID (e.g. name@upi)");
+      return;
     }
 
-    updateRequestsWithPayment(finalStatus);
-    reduceStockAfterPurchase();
+    setPaying(true);
 
-    if (isCartMode) {
-      clearCart();
-    } else {
-      removeFromCart(parseInt(id));
-    }
-
-    navigate("/confirmation", {
-      state: {
-        formData,
-        items,
+    try {
+      const paid = await payForAdoptions({
+        userId: user.id,
+        requestIds: requests.map((r) => r.id),
         paymentMode: paymentMethod,
-        upiId,
-        status: finalStatus,
-      },
-    });
-  };
+        upiId: paymentMethod === "online" ? upiId : null,
+      });
 
-  const handleBackToForm = () => {
-    navigate(-1);
-  };
+      // Pet ki jaankari (breed, age, vaccination) confirmation page ke liye
+      const items = cart.filter((item) => item.itemType === "pet");
 
-  if (!isCartMode && !pet) return <p className="not-found">Pet not found.</p>;
+      clearCartByType("pet");
+      navigate("/confirmation", { state: { requests: paid, items } });
+    } catch (error) {
+      const { fieldErrors, message } = getApiError(error);
+
+      if (fieldErrors.upiId) {
+        setUpiError(fieldErrors.upiId);
+      }
+
+      const otherMessages = Object.entries(fieldErrors)
+        .filter(([field]) => field !== "upiId")
+        .map(([, msg]) => msg);
+
+      setPayError([message, ...otherMessages].filter(Boolean).join(" "));
+
+      // Price ya stock badla ho to cart taaza kar do
+      syncCart().catch(() => {});
+    } finally {
+      setPaying(false);
+    }
+  };
 
   return (
     <div className="form-container">
@@ -125,10 +81,10 @@ const Payment = () => {
 
         <div className="order-summary-box">
           <h3>Order Summary:</h3>
-          {items.map((item) => (
-            <div className="order-item" key={item.id}>
-              <span>{item.name} ({item.breed}) - Qty: {item.quantity}</span>
-              <span>₹{item.fee * item.quantity}</span>
+          {requests.map((r) => (
+            <div className="order-item" key={r.id}>
+              <span>{r.petName} - Qty: {r.quantity}</span>
+              <span>₹{r.unitPrice * r.quantity}</span>
             </div>
           ))}
           <div className="order-total">
@@ -186,11 +142,13 @@ const Payment = () => {
           </p>
         </label>
 
+        {payError && <p className="error-text">{payError}</p>}
+
         <div className="payment-btn-group">
-          <button onClick={handlePayment} className="btn-pay">
-            Pay & Complete Adoption
+          <button onClick={handlePayment} className="btn-pay" disabled={paying}>
+            {paying ? "Processing..." : "Pay & Complete Adoption"}
           </button>
-          <button onClick={handleBackToForm} className="btn-back-form">
+          <button onClick={() => navigate(-1)} className="btn-back-form" disabled={paying}>
             Back to Form
           </button>
         </div>

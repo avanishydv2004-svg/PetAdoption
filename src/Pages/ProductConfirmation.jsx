@@ -5,7 +5,7 @@ const ProductConfirmation = () => {
   const navigate = useNavigate();
   const data = location.state;
 
-  if (!data) {
+  if (!data || !data.requests || data.requests.length === 0) {
     return (
       <div className="not-found">
         <p>No confirmation data found.</p>
@@ -14,25 +14,44 @@ const ProductConfirmation = () => {
     );
   }
 
-  const { formData, items, paymentMode, upiId, status } = data;
-  const totalFee = items.reduce((sum, p) => sum + p.fee * p.quantity, 0);
+  const { requests, items = [] } = data;
+
+  const first = requests[0];
+  const paymentMode = first.paymentMode;
+  const status = first.paymentStatus || "Pending";
+  const paymentModeLabel = paymentMode === "online" ? "Online Payment (UPI)" : "Cash on Delivery";
+
+  const totalFee = requests.reduce((sum, r) => sum + r.unitPrice * r.quantity, 0);
+
+  const getExtra = (request) => items.find((item) => item.id === request.productId) || {};
 
   const handlePrint = () => window.print();
 
   const handleDownload = () => {
+    const date = new Date(first.createdAt).toLocaleDateString("en-IN", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    });
+
     const content = `
 PETADOPT - PRODUCT ORDER RECEIPT
 --------------------------------
-Customer: ${formData.fullName}
-Email: ${formData.email}
-Mobile: ${formData.mobile}
-Delivery Address: ${formData.address}
+Request ID(s): ${requests.map((r) => r.id).join(", ")}
+Date: ${date}
 
-Items: ${items.map((i) => `${i.name} x${i.quantity} (Product ID: ${i.id})`).join(", ")}
-Total Amount: ₹${totalFee}
+Customer: ${first.fullName}
+Email: ${first.email}
+Mobile: ${first.mobile}
+Delivery Address: ${first.address}
 
-Payment Mode: ${paymentMode === "online" ? "Online Payment (UPI)" : "Cash on Delivery"}
-${paymentMode === "online" ? `UPI ID: ${upiId}` : ""}
+Items: ${requests
+      .map((r) => `${r.productName} (Product ID: ${r.productId}) x${r.quantity} - Rs. ${r.unitPrice * r.quantity}`)
+      .join("; ")}
+Total Amount: Rs. ${totalFee}
+
+Payment Mode: ${paymentModeLabel}
+${paymentMode === "online" ? `UPI ID: ${first.upiId}` : ""}
 Status: ${status}
     `;
     const blob = new Blob([content], { type: "text/plain" });
@@ -50,31 +69,35 @@ Status: ${status}
 
       <div className="confirmation-section">
         <h3 className="section-title">👤 Customer Information</h3>
-        <p><strong>Full Name:</strong> {formData.fullName}</p>
-        <p><strong>Email:</strong> {formData.email}</p>
-        <p><strong>Mobile Number:</strong> {formData.mobile}</p>
-        <p><strong>Delivery Address:</strong> {formData.address}</p>
+        <p><strong>Full Name:</strong> {first.fullName}</p>
+        <p><strong>Email:</strong> {first.email}</p>
+        <p><strong>Mobile Number:</strong> {first.mobile}</p>
+        <p><strong>Delivery Address:</strong> {first.address}</p>
       </div>
 
       <div className="confirmation-section">
         <h3 className="section-title">🛒 Ordered Items</h3>
-        {items.map((item) => (
-          <div className="pet-info-item" key={item.id}>
-            <img src={item.image} alt={item.name} />
-            <div className="pet-info-details">
-              <strong>{item.name}</strong>
-              <p>Product ID: {item.id}</p>
-              <p>Quantity: {item.quantity}</p>
+        {requests.map((r) => {
+          const extra = getExtra(r);
+
+          return (
+            <div className="pet-info-item" key={r.id}>
+              <img src={r.productImage} alt={r.productName} />
+              <div className="pet-info-details">
+                <strong>{r.productName}</strong>
+                <p>Request ID: {r.id} | Product ID: {r.productId}</p>
+                <p>{extra.category ? `${extra.category} • ${extra.brand} | ` : ""}Quantity: {r.quantity}</p>
+              </div>
+              <span className="pet-info-fee">₹{r.unitPrice * r.quantity}</span>
             </div>
-            <span className="pet-info-fee">₹{item.fee * item.quantity}</span>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       <div className="payment-status-box">
         <h3 className="section-title">💳 Payment Status</h3>
-        <p><strong>Payment Mode:</strong> {paymentMode === "online" ? "Online Payment (UPI)" : "Cash on Delivery"}</p>
-        {paymentMode === "online" && <p><strong>UPI ID:</strong> {upiId}</p>}
+        <p><strong>Payment Mode:</strong> {paymentModeLabel}</p>
+        {paymentMode === "online" && <p><strong>UPI ID:</strong> {first.upiId}</p>}
         <p><strong>Total Amount:</strong> ₹{totalFee}</p>
         <p>
           <strong>Status:</strong>{" "}

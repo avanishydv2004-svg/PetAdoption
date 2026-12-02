@@ -1,89 +1,78 @@
-import { useNavigate, useLocation } from "react-router-dom";
 import { useState } from "react";
+import { useNavigate, useLocation, Link } from "react-router-dom";
 import { useCart } from "../context/CartContext";
-import products from "../data/products";
+import { payForProductOrders } from "../services/productRequestService";
+import { getApiError } from "../services/apiHelper";
 
 const ProductPayment = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { clearCartByType } = useCart();
+  const { cart, clearCartByType, syncCart } = useCart();
+  const user = JSON.parse(localStorage.getItem("currentUser"));
+
+  // Order form submit hone par backend ki bani hui requests yahan aati hain
+  const requests = location.state?.requests || [];
+
   const [paymentMethod, setPaymentMethod] = useState("online");
   const [upiId, setUpiId] = useState("");
   const [upiError, setUpiError] = useState("");
+  const [payError, setPayError] = useState("");
+  const [paying, setPaying] = useState(false);
 
-  const formData = location.state?.formData || {};
-  const items = location.state?.items || [];
+  if (requests.length === 0) {
+    return (
+      <div className="not-found">
+        <p>No order data found.</p>
+        <Link to="/cart" className="btn-primary">Go to Cart</Link>
+      </div>
+    );
+  }
 
-  const totalFee = items.reduce((sum, p) => sum + p.fee * p.quantity, 0);
+  const totalFee = requests.reduce((sum, r) => sum + r.unitPrice * r.quantity, 0);
 
-  const updateRequestsWithPayment = (finalStatus) => {
-    const requests = JSON.parse(localStorage.getItem("productRequests") || "[]");
-    const currentUser = JSON.parse(localStorage.getItem("currentUser"));
-    const userEmail = currentUser?.email || currentUser?.username || "guest";
-    const productIds = items.map((p) => p.id);
-
-    const updated = requests.map((req) => {
-      if (
-        req.userEmail === userEmail &&
-        productIds.includes(req.productId) &&
-        req.status === "Pending"
-      ) {
-        return {
-          ...req,
-          paymentMode: paymentMethod,
-          upiId: paymentMethod === "online" ? upiId : "",
-          paymentStatus: finalStatus,
-        };
-      }
-      return req;
-    });
-
-    localStorage.setItem("productRequests", JSON.stringify(updated));
-  };
-
-  const reduceStockAfterPurchase = () => {
-    const savedAdminProducts = JSON.parse(localStorage.getItem("adminProducts"));
-    const baseProducts = savedAdminProducts && savedAdminProducts.length ? savedAdminProducts : products;
-
-    const updated = baseProducts.map((p) => {
-      const purchasedItem = items.find((item) => item.id === p.id);
-      if (purchasedItem) {
-        const newStock = Math.max(0, (p.stock || 0) - purchasedItem.quantity);
-        return { ...p, stock: newStock, status: newStock === 0 ? "Out of Stock" : p.status };
-      }
-      return p;
-    });
-
-    localStorage.setItem("adminProducts", JSON.stringify(updated));
-  };
-
-  const handlePayment = (e) => {
-    e.preventDefault();
+  const handlePayment = async () => {
     setUpiError("");
+    setPayError("");
 
-    let finalStatus = "";
-
-    if (paymentMethod === "online") {
-      const upiPattern = /^[\w.-]+@[\w.-]+$/;
-      if (!upiPattern.test(upiId)) {
-        setUpiError("Enter a valid UPI ID (e.g. name@upi)");
-        return;
-      }
-      finalStatus = "Paid";
-    } else {
-      finalStatus = "Cash on Delivery";
+    if (paymentMethod === "online" && !/^[\w.-]+@[\w.-]+$/.test(upiId)) {
+      setUpiError("Enter a valid UPI ID (e.g. name@upi)");
+      return;
     }
 
-    updateRequestsWithPayment(finalStatus);
-    reduceStockAfterPurchase();
-    clearCartByType("product");
+    setPaying(true);
 
-    navigate("/product-confirmation", {
-      state: { formData, items, paymentMode: paymentMethod, upiId, status: finalStatus },
-    });
+    try {
+      const paid = await payForProductOrders({
+        userId: user.id,
+        requestIds: requests.map((r) => r.id),
+        paymentMode: paymentMethod,
+        upiId: paymentMethod === "online" ? upiId : null,
+      });
+
+      // Product ki jaankari (category, brand) confirmation page ke liye
+      const items = cart.filter((item) => item.itemType === "product");
+
+      clearCartByType("product");
+      navigate("/product-confirmation", { state: { requests: paid, items } });
+    } catch (error) {
+      const { fieldErrors, message } = getApiError(error);
+
+      if (fieldErrors.upiId) {
+        setUpiError(fieldErrors.upiId);
+      }
+
+      const otherMessages = Object.entries(fieldErrors)
+        .filter(([field]) => field !== "upiId")
+        .map(([, msg]) => msg);
+
+      setPayError([message, ...otherMessages].filter(Boolean).join(" "));
+
+      // Price ya stock badla ho to cart taaza kar do
+      syncCart().catch(() => {});
+    } finally {
+      setPaying(false);
+    }
   };
-
-  if (items.length === 0) return <p className="not-found">No order data found.</p>;
 
   return (
     <div className="form-container">
@@ -92,10 +81,10 @@ const ProductPayment = () => {
 
         <div className="order-summary-box">
           <h3>Order Summary:</h3>
-          {items.map((item) => (
-            <div className="order-item" key={item.id}>
-              <span>{item.name} - Qty: {item.quantity}</span>
-              <span>₹{item.fee * item.quantity}</span>
+          {requests.map((r) => (
+            <div className="order-item" key={r.id}>
+              <span>{r.productName} - Qty: {r.quantity}</span>
+              <span>₹{r.unitPrice * r.quantity}</span>
             </div>
           ))}
           <div className="order-total">
@@ -153,11 +142,13 @@ const ProductPayment = () => {
           </p>
         </label>
 
+        {payError && <p className="error-text">{payError}</p>}
+
         <div className="payment-btn-group">
-          <button onClick={handlePayment} className="btn-pay">
-            Pay & Place Order
+          <button onClick={handlePayment} className="btn-pay" disabled={paying}>
+            {paying ? "Processing..." : "Pay & Place Order"}
           </button>
-          <button onClick={() => navigate(-1)} className="btn-back-form">
+          <button onClick={() => navigate(-1)} className="btn-back-form" disabled={paying}>
             Back to Form
           </button>
         </div>

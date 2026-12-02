@@ -1,10 +1,16 @@
-import { useNavigate } from "react-router-dom";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useNavigate, Link } from "react-router-dom";
 import { useCart } from "../context/CartContext";
+import { createProductOrders } from "../services/productRequestService";
+import { getApiError } from "../services/apiHelper";
+
+const FORM_FIELDS = ["fullName", "email", "mobile", "address"];
 
 const OrderForm = () => {
   const navigate = useNavigate();
-  const { cart } = useCart();
+  const { cart, syncCart } = useCart();
+  const user = JSON.parse(localStorage.getItem("currentUser"));
+
   const productItems = cart.filter((item) => item.itemType === "product");
 
   const [formData, setFormData] = useState({
@@ -14,14 +20,36 @@ const OrderForm = () => {
     address: "",
   });
   const [errors, setErrors] = useState({});
+  const [pageError, setPageError] = useState("");
+  const [notices, setNotices] = useState([]);
+  const [submitting, setSubmitting] = useState(false);
+
+  // Form khulte hi taaza price aur stock lao
+  useEffect(() => {
+    let active = true;
+
+    syncCart()
+      .then((list) => {
+        if (active) {
+          setNotices(list);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
     setErrors({ ...errors, [e.target.name]: "" });
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    setPageError("");
+
     const newErrors = {};
 
     if (!formData.fullName.trim()) {
@@ -46,30 +74,52 @@ const OrderForm = () => {
       return;
     }
 
-    const currentUser = JSON.parse(localStorage.getItem("currentUser"));
-    const requests = JSON.parse(localStorage.getItem("productRequests") || "[]");
+    if (!user || !user.id) {
+      setPageError("Please logout and login again.");
+      return;
+    }
 
-    productItems.forEach((p) => {
-      requests.push({
-        id: Date.now() + p.id,
-        productId: p.id,
-        productName: p.name,
-        productImage: p.image,
-        unitPrice: p.fee,
-        quantity: p.quantity,
-        userEmail: currentUser?.email || currentUser?.username || "guest",
+    setSubmitting(true);
+
+    try {
+      const requests = await createProductOrders({
+        userId: user.id,
         ...formData,
-        status: "Pending",
+        items: productItems.map((item) => ({ itemId: item.id, quantity: item.quantity })),
       });
-    });
 
-    localStorage.setItem("productRequests", JSON.stringify(requests));
+      navigate("/product-payment", { state: { requests } });
+    } catch (error) {
+      const { fieldErrors, message } = getApiError(error);
 
-    navigate("/product-payment", { state: { formData, items: productItems } });
+      const formErrors = {};
+      const otherMessages = [];
+
+      Object.entries(fieldErrors).forEach(([field, msg]) => {
+        if (FORM_FIELDS.includes(field)) {
+          formErrors[field] = msg;
+        } else {
+          otherMessages.push(msg);
+        }
+      });
+
+      setErrors(formErrors);
+      setPageError([message, ...otherMessages].filter(Boolean).join(" "));
+
+      // Stock ya price badla ho to cart taaza kar do
+      syncCart().then(setNotices).catch(() => {});
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   if (productItems.length === 0) {
-    return <p className="not-found">No products in cart to order.</p>;
+    return (
+      <div className="not-found">
+        <p>No products in your cart to order.</p>
+        <Link to="/cart" className="btn-primary">Go to Cart</Link>
+      </div>
+    );
   }
 
   const totalFee = productItems.reduce((sum, p) => sum + p.fee * p.quantity, 0);
@@ -89,6 +139,15 @@ const OrderForm = () => {
         </div>
 
         <p className="hint-text">Total Amount: ₹{totalFee}</p>
+
+        {notices.length > 0 && (
+          <div className="pickup-box">
+            <h3 className="section-title">⚠️ Cart Updated</h3>
+            {notices.map((notice, index) => (
+              <p key={index}>{notice}</p>
+            ))}
+          </div>
+        )}
 
         <label className="field-label">Full Name</label>
         <input
@@ -131,7 +190,11 @@ const OrderForm = () => {
         />
         {errors.address && <p className="error-text">{errors.address}</p>}
 
-        <button type="submit">Submit & Proceed to Payment</button>
+        {pageError && <p className="error-text">{pageError}</p>}
+
+        <button type="submit" disabled={submitting}>
+          {submitting ? "Submitting..." : "Submit & Proceed to Payment"}
+        </button>
       </form>
     </div>
   );

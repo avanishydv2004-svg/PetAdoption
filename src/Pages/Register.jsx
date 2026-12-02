@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { useNavigate, Link } from "react-router-dom";
+import { registerUser } from "../services/authService";
+import { getApiError } from "../services/apiHelper";
 
 const EyeIcon = () => (
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -20,18 +22,44 @@ const Register = () => {
   const navigate = useNavigate();
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [serverError, setServerError] = useState("");
 
   const {
     register,
     handleSubmit,
     watch,
-    formState: { errors, isValid },
+    setError,
+    formState: { errors, isValid, isSubmitting },
   } = useForm({ mode: "onChange" });
 
   const password = watch("password");
 
-  const onSubmit = () => {
-    navigate("/login");
+  const onSubmit = async (data) => {
+    setServerError("");
+
+    try {
+      // confirmPassword aur terms backend ko nahi jate
+      await registerUser({
+        username: data.username,
+        email: data.email,
+        mobile: data.mobile,
+        address: data.address,
+        password: data.password,
+      });
+
+      navigate("/login", { state: { registered: true } });
+    } catch (error) {
+      const { fieldErrors, message } = getApiError(error);
+
+      // Galti usi input ke niche dikhegi (jaise "Username already taken")
+      Object.entries(fieldErrors).forEach(([field, msg]) => {
+        setError(field, { type: "server", message: msg });
+      });
+
+      if (message) {
+        setServerError(message);
+      }
+    }
   };
 
   return (
@@ -131,9 +159,11 @@ const Register = () => {
         </label>
         {errors.terms && <p className="error-text">{errors.terms.message}</p>}
 
-        <button type="submit" disabled={!isValid}>
-          Register
+        <button type="submit" disabled={!isValid || isSubmitting}>
+          {isSubmitting ? "Registering..." : "Register"}
         </button>
+
+        {serverError && <p className="error-text">{serverError}</p>}
 
         <p>
           Already have an account? <Link to="/login">Login here</Link>

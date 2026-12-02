@@ -1,7 +1,8 @@
 import { Link } from "react-router-dom";
 import { useState, useEffect } from "react";
-import pets from "../data/pets";
 import petTypes from "../data/petTypes";
+import { getAllPets } from "../services/petService";
+import { getApiError } from "../services/apiHelper";
 import { useSearch } from "../context/SearchContext";
 import { useWishlist } from "../context/WishlistContext";
 
@@ -15,12 +16,24 @@ const Pets = () => {
     setVaccinationFilter,
   } = useSearch();
   const { isWishlisted, toggleWishlist } = useWishlist();
+
   const [allPets, setAllPets] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [showTypeDropdown, setShowTypeDropdown] = useState(false);
 
   useEffect(() => {
-    const adminPets = JSON.parse(localStorage.getItem("adminPets"));
-    setAllPets(adminPets && adminPets.length ? adminPets : pets);
+    const loadPets = async () => {
+      try {
+        setAllPets(await getAllPets());
+      } catch (err) {
+        setError(getApiError(err).message);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    loadPets();
   }, []);
 
   const filteredPets = allPets.filter((pet) => {
@@ -80,8 +93,13 @@ const Pets = () => {
         </select>
       </div>
 
+      {loading && <p className="not-found">Loading pets...</p>}
+      {!loading && error && <p className="not-found">{error}</p>}
+      {!loading && !error && filteredPets.length === 0 && (
+        <p className="not-found">No pets found.</p>
+      )}
+
       <div className="pets-grid">
-        {filteredPets.length === 0 && <p>No pets found.</p>}
         {filteredPets.map((pet) => (
           <div className="pet-card" key={pet.id}>
             <div className="wishlist-img-wrapper">

@@ -1,32 +1,62 @@
 import { useState, useEffect } from "react";
+import { getAllSurrenderRequests, markAsReviewed } from "../../services/surrenderService";
+import { getApiError } from "../../services/apiHelper";
+
+const formatDate = (timestamp) =>
+  new Date(timestamp).toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
 
 const SurrenderRequests = () => {
   const [requests, setRequests] = useState([]);
   const [selectedRequest, setSelectedRequest] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [pageError, setPageError] = useState("");
 
   useEffect(() => {
-    const saved = JSON.parse(localStorage.getItem("surrenderRequests") || "[]");
-    setRequests(saved);
+    const loadRequests = async () => {
+      try {
+        setRequests(await getAllSurrenderRequests());
+      } catch (error) {
+        setPageError(getApiError(error).message);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    loadRequests();
   }, []);
 
-  const markAsReviewed = (id) => {
-    const updated = requests.map((r) =>
-      r.id === id && r.status !== "Reviewed" ? { ...r, status: "Reviewed" } : r
-    );
-    setRequests(updated);
-    localStorage.setItem("surrenderRequests", JSON.stringify(updated));
+  // "Reviewed" button: ek baar hone ke baad kuch nahi badalta
+  const handleReview = async (request) => {
+    if (request.status === "Reviewed") {
+      return;
+    }
+
+    try {
+      const updated = await markAsReviewed(request.id);
+      setRequests((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+      setPageError("");
+    } catch (error) {
+      setPageError(getApiError(error).message);
+    }
   };
 
   return (
     <div className="manage-page">
       <h1>Surrendered / Stray Animal Requests</h1>
 
-      {requests.length === 0 ? (
-        <p>No requests submitted yet.</p>
-      ) : (
+      {pageError && <p className="error-text">{pageError}</p>}
+      {loading && <p>Loading requests...</p>}
+      {!loading && !pageError && requests.length === 0 && <p>No requests submitted yet.</p>}
+
+      {!loading && requests.length > 0 && (
         <table className="admin-table">
           <thead>
             <tr>
+              <th>ID</th>
               <th>Animal</th>
               <th>Submitted By</th>
               <th>Contact</th>
@@ -38,8 +68,10 @@ const SurrenderRequests = () => {
           <tbody>
             {requests.map((req) => {
               const isReviewed = req.status === "Reviewed";
+
               return (
                 <tr key={req.id}>
+                  <td><strong>{req.id}</strong></td>
                   <td>
                     {req.petType} {req.petName ? `(${req.petName})` : ""}
                   </td>
@@ -51,7 +83,7 @@ const SurrenderRequests = () => {
                   </td>
                   <td className="action-cell">
                     <button
-                      onClick={() => markAsReviewed(req.id)}
+                      onClick={() => handleReview(req)}
                       className={`toggle-status-btn ${isReviewed ? "toggle-on" : "toggle-off"}`}
                       style={{ cursor: isReviewed ? "default" : "pointer" }}
                       title={isReviewed ? "Already reviewed" : "Click to mark as reviewed"}
@@ -79,6 +111,7 @@ const SurrenderRequests = () => {
             <div className="confirmation-section">
               <h3 className="section-title">📋 Submission Info</h3>
               <p><strong>Request ID:</strong> {selectedRequest.id}</p>
+              <p><strong>Date:</strong> {formatDate(selectedRequest.createdAt)}</p>
               <p><strong>Submitted By:</strong> {selectedRequest.submittedBy}</p>
               <p><strong>Contact Number:</strong> {selectedRequest.contactNumber}</p>
               <p><strong>Status:</strong> {selectedRequest.status}</p>

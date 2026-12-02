@@ -1,9 +1,36 @@
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useCart } from "../context/CartContext";
+import { getApiError } from "../services/apiHelper";
 
 const Cart = () => {
-  const { cart, removeFromCart, increaseQty, decreaseQty } = useCart();
+  const { cart, removeFromCart, increaseQty, decreaseQty, syncCart } = useCart();
   const navigate = useNavigate();
+
+  const [notices, setNotices] = useState([]);
+  const [syncError, setSyncError] = useState("");
+
+  // Page khulte hi backend se taaza price aur stock lao
+  useEffect(() => {
+    let active = true;
+
+    syncCart()
+      .then((list) => {
+        if (active) {
+          setNotices(list);
+          setSyncError("");
+        }
+      })
+      .catch((error) => {
+        if (active) {
+          setSyncError(getApiError(error).message);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const petItems = cart.filter((item) => item.itemType === "pet");
   const productItems = cart.filter((item) => item.itemType === "product");
@@ -54,6 +81,17 @@ const Cart = () => {
   return (
     <div className="cart-page">
       <h1>Your Cart</h1>
+
+      {syncError && <p className="error-text">{syncError}</p>}
+
+      {notices.length > 0 && (
+        <div className="pickup-box">
+          <h3 className="section-title">⚠️ Cart Updated</h3>
+          {notices.map((notice, index) => (
+            <p key={index}>{notice}</p>
+          ))}
+        </div>
+      )}
 
       {cart.length === 0 ? (
         <div className="empty-cart">

@@ -1,19 +1,32 @@
 import { Link } from "react-router-dom";
 import { useState, useEffect } from "react";
-import products from "../data/products";
+import { getAllProducts } from "../services/productService";
+import { getApiError } from "../services/apiHelper";
 import { useCart } from "../context/CartContext";
 import { useWishlist } from "../context/WishlistContext";
 
 const Products = () => {
   const [allProducts, setAllProducts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
-  const { addToCart } = useCart();
-  const { isWishlisted, toggleWishlist } = useWishlist();
   const [addedId, setAddedId] = useState(null);
 
+  const { addToCart } = useCart();
+  const { isWishlisted, toggleWishlist } = useWishlist();
+
   useEffect(() => {
-    const adminProducts = JSON.parse(localStorage.getItem("adminProducts"));
-    setAllProducts(adminProducts && adminProducts.length ? adminProducts : products);
+    const loadProducts = async () => {
+      try {
+        setAllProducts(await getAllProducts());
+      } catch (err) {
+        setError(getApiError(err).message);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    loadProducts();
   }, []);
 
   const filteredProducts = allProducts.filter((p) =>
@@ -39,8 +52,13 @@ const Products = () => {
         />
       </div>
 
+      {loading && <p className="not-found">Loading products...</p>}
+      {!loading && error && <p className="not-found">{error}</p>}
+      {!loading && !error && filteredProducts.length === 0 && (
+        <p className="not-found">No products found.</p>
+      )}
+
       <div className="pets-grid">
-        {filteredProducts.length === 0 && <p>No products found.</p>}
         {filteredProducts.map((product) => (
           <div className="pet-card" key={product.id}>
             <div className="wishlist-img-wrapper">
@@ -57,9 +75,13 @@ const Products = () => {
             <p>{product.category} • {product.brand}</p>
             <p className="pet-details-info"><strong>₹{product.fee}</strong></p>
             <div className="btn-group" style={{ justifyContent: "center" }}>
-              <button onClick={() => handleAddToCart(product)} className="btn-secondary">
-                {addedId === product.id ? "Added ✓" : "Add to Cart"}
-              </button>
+              {product.status === "Available" && product.stock > 0 ? (
+                <button onClick={() => handleAddToCart(product)} className="btn-secondary">
+                  {addedId === product.id ? "Added ✓" : "Add to Cart"}
+                </button>
+              ) : (
+                <p className="status-adopted">Out of Stock</p>
+              )}
               <Link to={`/products/${product.id}`} className="btn-secondary">View Details</Link>
             </div>
           </div>

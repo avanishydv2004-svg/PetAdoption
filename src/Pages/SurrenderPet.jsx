@@ -1,10 +1,25 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import petTypes from "../data/petTypes";
+import { createSurrenderRequest } from "../services/surrenderService";
+import { getApiError } from "../services/apiHelper";
+
+const FORM_FIELDS = [
+  "petType",
+  "petName",
+  "approxAge",
+  "foundLocation",
+  "contactNumber",
+  "reason",
+  "notes",
+];
 
 const SurrenderPet = () => {
   const navigate = useNavigate();
+  const user = JSON.parse(localStorage.getItem("currentUser"));
+
   const [formData, setFormData] = useState({
-    petType: "Dog",
+    petType: petTypes[0] || "Dog",
     petName: "",
     approxAge: "",
     foundLocation: "",
@@ -13,6 +28,8 @@ const SurrenderPet = () => {
     notes: "",
   });
   const [errors, setErrors] = useState({});
+  const [pageError, setPageError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
   const [submittedRequest, setSubmittedRequest] = useState(null);
 
@@ -21,8 +38,10 @@ const SurrenderPet = () => {
     setErrors({ ...errors, [e.target.name]: "" });
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    setPageError("");
+
     const newErrors = {};
 
     if (!formData.approxAge.trim()) {
@@ -46,29 +65,51 @@ const SurrenderPet = () => {
       return;
     }
 
-    const currentUser = JSON.parse(localStorage.getItem("currentUser"));
-    const requests = JSON.parse(localStorage.getItem("surrenderRequests") || "[]");
+    if (!user || !user.id) {
+      setPageError("Please logout and login again.");
+      return;
+    }
 
-    const newRequest = {
-      id: Date.now(),
-      submittedBy: currentUser?.username || currentUser?.name || "Unknown",
-      userEmail: currentUser?.email || currentUser?.username || "guest",
-      ...formData,
-      status: "Pending",
-    };
+    setSubmitting(true);
 
-    requests.push(newRequest);
-    localStorage.setItem("surrenderRequests", JSON.stringify(requests));
+    try {
+      const saved = await createSurrenderRequest({ userId: user.id, ...formData });
 
-    setSubmittedRequest(newRequest);
-    setSuccess(true);
+      setSubmittedRequest(saved);
+      setSuccess(true);
+    } catch (error) {
+      const { fieldErrors, message } = getApiError(error);
+
+      const formErrors = {};
+      const otherMessages = [];
+
+      Object.entries(fieldErrors).forEach(([field, msg]) => {
+        if (FORM_FIELDS.includes(field)) {
+          formErrors[field] = msg;
+        } else {
+          otherMessages.push(msg);
+        }
+      });
+
+      setErrors(formErrors);
+      setPageError([message, ...otherMessages].filter(Boolean).join(" "));
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleDownload = () => {
+    const date = new Date(submittedRequest.createdAt).toLocaleDateString("en-IN", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    });
+
     const content = `
 PETADOPT - SURRENDER / STRAY ANIMAL REQUEST
 --------------------------------
 Request ID: ${submittedRequest.id}
+Date: ${date}
 Submitted By: ${submittedRequest.submittedBy}
 Contact Number: ${submittedRequest.contactNumber}
 
@@ -95,6 +136,7 @@ Status: ${submittedRequest.status}
       <div className="payment-success">
         <h2>✅ Request Submitted!</h2>
         <p>Thank you for reaching out. Our shelter team will review your request and contact you soon.</p>
+        <p>Your Request ID: {submittedRequest.id}</p>
         <div className="btn-group" style={{ justifyContent: "center" }}>
           <button onClick={handleDownload} className="btn-secondary">
             ⬇️ Download Confirmation
@@ -117,11 +159,11 @@ Status: ${submittedRequest.status}
 
         <label className="field-label">Animal Type</label>
         <select name="petType" value={formData.petType} onChange={handleChange}>
-          <option value="Dog">Dog</option>
-          <option value="Cat">Cat</option>
-          <option value="Rabbit">Rabbit</option>
-          <option value="Other">Other</option>
+          {[...petTypes, "Other"].map((type) => (
+            <option key={type} value={type}>{type}</option>
+          ))}
         </select>
+        {errors.petType && <p className="error-text">{errors.petType}</p>}
 
         <label className="field-label">Pet Name (if known)</label>
         <input
@@ -131,6 +173,7 @@ Status: ${submittedRequest.status}
           value={formData.petName}
           onChange={handleChange}
         />
+        {errors.petName && <p className="error-text">{errors.petName}</p>}
 
         <label className="field-label">Approximate Age</label>
         <input
@@ -181,8 +224,13 @@ Status: ${submittedRequest.status}
           onChange={handleChange}
           rows="2"
         />
+        {errors.notes && <p className="error-text">{errors.notes}</p>}
 
-        <button type="submit">Submit Request</button>
+        {pageError && <p className="error-text">{pageError}</p>}
+
+        <button type="submit" disabled={submitting}>
+          {submitting ? "Submitting..." : "Submit Request"}
+        </button>
       </form>
     </div>
   );

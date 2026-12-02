@@ -9,7 +9,7 @@ const Confirmation = () => {
 
   const productItems = cart.filter((item) => item.itemType === "product");
 
-  if (!data) {
+  if (!data || !data.requests || data.requests.length === 0) {
     return (
       <div className="not-found">
         <p>No confirmation data found.</p>
@@ -18,25 +18,48 @@ const Confirmation = () => {
     );
   }
 
-  const { formData, items, paymentMode, upiId, status } = data;
+  const { requests, items = [] } = data;
+
+  const first = requests[0];
+  const paymentMode = first.paymentMode;
+  const status = first.paymentStatus || "Pending";
+  const paymentModeLabel =
+    paymentMode === "online" ? "Online Payment (UPI)" : "Pay at Adoption Center";
+
+  const totalFee = requests.reduce((sum, r) => sum + r.unitPrice * r.quantity, 0);
+
+  // Breed, age, vaccination cart ki copy se aate hain
+  const getExtra = (request) => items.find((item) => item.id === request.petId) || {};
 
   const handlePrint = () => {
     window.print();
   };
 
   const handleDownloadPass = () => {
+    const date = new Date(first.createdAt).toLocaleDateString("en-IN", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    });
+
     const content = `
 PETADOPT - ADOPTION PASS
 --------------------------------
-Applicant: ${formData.fullName}
-Email: ${formData.email}
-Mobile: ${formData.mobile}
-Address: ${formData.address}
+Request ID(s): ${requests.map((r) => r.id).join(", ")}
+Date: ${date}
 
-Pets: ${items.map((i) => `${i.name} (ID: ${i.id}) x${i.quantity}`).join(", ")}
+Applicant: ${first.fullName}
+Email: ${first.email}
+Mobile: ${first.mobile}
+Address: ${first.address}
 
-Payment Mode: ${paymentMode === "online" ? "Online Payment (UPI)" : "Pay at Adoption Center"}
-${paymentMode === "online" ? `UPI ID: ${upiId}` : ""}
+Pets: ${requests
+      .map((r) => `${r.petName} (Pet ID: ${r.petId}) x${r.quantity} - Rs. ${r.unitPrice * r.quantity}`)
+      .join("; ")}
+Total Amount: Rs. ${totalFee}
+
+Payment Mode: ${paymentModeLabel}
+${paymentMode === "online" ? `UPI ID: ${first.upiId}` : ""}
 Status: ${status}
 
 Pickup Location: PetAdopt Main Center, Plot No. 42, Green Park Road, Near City Mall, Mumbai - 400001
@@ -59,47 +82,51 @@ Visiting Hours: 10:00 AM to 06:00 PM (Mon - Sat)
     }
   };
 
-  const totalFee = items.reduce((sum, p) => sum + p.fee * p.quantity, 0);
-
   return (
     <div className="confirmation-page">
       <h2 className="confirmation-title">✅ Adoption Confirmed</h2>
 
       <div className="confirmation-section">
         <h3 className="section-title">👤 Applicant Information</h3>
-        <p><strong>Full Name:</strong> {formData.fullName}</p>
-        <p><strong>Email:</strong> {formData.email}</p>
-        <p><strong>Mobile Number:</strong> {formData.mobile}</p>
-        <p><strong>Housing Type:</strong> {formData.housingType}</p>
-        <p><strong>Has Other Pets:</strong> {formData.hasOtherPets}</p>
-        <p><strong>Residential Address:</strong> {formData.address}</p>
+        <p><strong>Full Name:</strong> {first.fullName}</p>
+        <p><strong>Email:</strong> {first.email}</p>
+        <p><strong>Mobile Number:</strong> {first.mobile}</p>
+        <p><strong>Housing Type:</strong> {first.housingType}</p>
+        <p><strong>Has Other Pets:</strong> {first.hasOtherPets}</p>
+        <p><strong>Residential Address:</strong> {first.address}</p>
       </div>
 
       <div className="confirmation-section">
         <h3 className="section-title">🐾 Pet Information</h3>
-        {items.map((item) => (
-          <div className="pet-info-item" key={item.id}>
-            <img src={item.image} alt={item.name} />
-            <div className="pet-info-details">
-              <strong>{item.name} ({item.breed})</strong>
-              <p>Pet ID: {item.id}</p>
-              <p>Age: {item.age} | Quantity: {item.quantity}</p>
-              <p>
-                Vaccination:{" "}
-                <span className={item.vaccinated ? "vaccinated-yes" : "vaccinated-no"}>
-                  {item.vaccinated ? "Vaccinated" : "Not Vaccinated"}
-                </span>
-              </p>
+        {requests.map((r) => {
+          const extra = getExtra(r);
+
+          return (
+            <div className="pet-info-item" key={r.id}>
+              <img src={r.petImage} alt={r.petName} />
+              <div className="pet-info-details">
+                <strong>{r.petName}{extra.breed ? ` (${extra.breed})` : ""}</strong>
+                <p>Request ID: {r.id} | Pet ID: {r.petId}</p>
+                <p>{extra.age ? `Age: ${extra.age} | ` : ""}Quantity: {r.quantity}</p>
+                {extra.vaccinated !== undefined && (
+                  <p>
+                    Vaccination:{" "}
+                    <span className={extra.vaccinated ? "vaccinated-yes" : "vaccinated-no"}>
+                      {extra.vaccinated ? "Vaccinated" : "Not Vaccinated"}
+                    </span>
+                  </p>
+                )}
+              </div>
+              <span className="pet-info-fee">₹{r.unitPrice * r.quantity}</span>
             </div>
-            <span className="pet-info-fee">₹{item.fee * item.quantity}</span>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       <div className="payment-status-box">
         <h3 className="section-title">💳 Payment Status Details</h3>
-        <p><strong>Payment Mode:</strong> {paymentMode === "online" ? "Online Payment (UPI)" : "Pay at Adoption Center"}</p>
-        {paymentMode === "online" && <p><strong>UPI ID:</strong> {upiId}</p>}
+        <p><strong>Payment Mode:</strong> {paymentModeLabel}</p>
+        {paymentMode === "online" && <p><strong>UPI ID:</strong> {first.upiId}</p>}
         <p><strong>Total Amount:</strong> ₹{totalFee}</p>
         <p>
           <strong>Status:</strong>{" "}
