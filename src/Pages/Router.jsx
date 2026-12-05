@@ -1,4 +1,4 @@
-import { Routes, Route } from "react-router-dom";
+import { Routes, Route, Navigate } from "react-router-dom";
 import Layout from "../Common/Layout";
 import AdminLayout from "../Common/AdminLayout";
 import ProtectedRoute from "../ComponentCommon/ProtectedRoute";
@@ -59,14 +59,6 @@ const AppRouter = () => {
           }
         />
         <Route
-          path="adopt/:id"
-          element={
-            <ProtectedRoute>
-              <AdoptForm />
-            </ProtectedRoute>
-          }
-        />
-        <Route
           path="adopt-cart"
           element={
             <ProtectedRoute>
@@ -87,14 +79,6 @@ const AppRouter = () => {
           element={
             <ProtectedRoute>
               <Cart />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="payment/:id"
-          element={
-            <ProtectedRoute>
-              <Payment />
             </ProtectedRoute>
           }
         />
@@ -164,6 +148,9 @@ const AppRouter = () => {
         <Route path="product-requests" element={<ProductRequests />} />
         <Route path="surrender-requests" element={<SurrenderRequests />} />
       </Route>
+
+      {/* Galat address likha ho to Home par bhej do */}
+      <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
 };

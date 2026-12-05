@@ -75,13 +75,6 @@ Visiting Hours: 10:00 AM to 06:00 PM (Mon - Sat)
     URL.revokeObjectURL(url);
   };
 
-  const handleCancel = () => {
-    const confirmCancel = window.confirm("Are you sure you want to cancel this order and request a refund?");
-    if (confirmCancel) {
-      navigate("/dashboard");
-    }
-  };
-
   return (
     <div className="confirmation-page">
       <h2 className="confirmation-title">✅ Adoption Confirmed</h2>
@@ -158,7 +151,6 @@ Visiting Hours: 10:00 AM to 06:00 PM (Mon - Sat)
       <div className="confirmation-btn-group">
         <button className="btn-print" onClick={handlePrint}>🖨️ Print / Save PDF</button>
         <button className="btn-download" onClick={handleDownloadPass}>⬇️ Download Pass Proof</button>
-        <button className="btn-cancel" onClick={handleCancel}>❌ Cancel Order & Refund</button>
       </div>
 
       <button className="btn-home-full" onClick={() => navigate("/")}>Back to Home</button>

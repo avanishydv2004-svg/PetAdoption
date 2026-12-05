@@ -13,11 +13,12 @@ const OrderForm = () => {
 
   const productItems = cart.filter((item) => item.itemType === "product");
 
+  // Login wale user ki details form me pehle se bhar do (user badal bhi sakta hai)
   const [formData, setFormData] = useState({
-    fullName: "",
-    email: "",
-    mobile: "",
-    address: "",
+    fullName: user?.username || "",
+    email: user?.email || "",
+    mobile: user?.mobile || "",
+    address: user?.address || "",
   });
   const [errors, setErrors] = useState({});
   const [pageError, setPageError] = useState("");

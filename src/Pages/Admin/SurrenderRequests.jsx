@@ -57,6 +57,7 @@ const SurrenderRequests = () => {
           <thead>
             <tr>
               <th>ID</th>
+              <th>Photo</th>
               <th>Animal</th>
               <th>Submitted By</th>
               <th>Contact</th>
@@ -72,6 +73,13 @@ const SurrenderRequests = () => {
               return (
                 <tr key={req.id}>
                   <td><strong>{req.id}</strong></td>
+                  <td>
+                    {req.image ? (
+                      <img src={req.image} alt={req.petType} className="table-img" />
+                    ) : (
+                      <span>No photo</span>
+                    )}
+                  </td>
                   <td>
                     {req.petType} {req.petName ? `(${req.petName})` : ""}
                   </td>
@@ -119,6 +127,13 @@ const SurrenderRequests = () => {
 
             <div className="confirmation-section">
               <h3 className="section-title">🐕 Animal Details</h3>
+              {selectedRequest.image && (
+                <img
+                  src={selectedRequest.image}
+                  alt={selectedRequest.petType}
+                  style={{ width: "100%", maxHeight: "280px", objectFit: "cover", borderRadius: "10px", marginBottom: "12px" }}
+                />
+              )}
               <p><strong>Type:</strong> {selectedRequest.petType}</p>
               <p><strong>Name:</strong> {selectedRequest.petName || "Unknown"}</p>
               <p><strong>Approx Age:</strong> {selectedRequest.approxAge}</p>

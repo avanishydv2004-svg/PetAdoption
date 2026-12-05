@@ -125,7 +125,13 @@ const Register = () => {
             placeholder="Password"
             {...register("password", {
               required: "Password is required",
-              minLength: { value: 6, message: "Password must be at least 6 characters" },
+              minLength: { value: 8, message: "Password must be at least 8 characters" },
+              validate: {
+                firstCapital: (value) =>
+                  /^[A-Z]/.test(value) || "First letter of password must be a capital letter",
+                hasSpecial: (value) =>
+                  /[^A-Za-z0-9\s]/.test(value) || "Password must have at least one special symbol (@ # $ ! etc.)",
+              },
             })}
           />
           <span className="password-eye-icon" onClick={() => setShowPassword(!showPassword)}>
@@ -133,6 +139,9 @@ const Register = () => {
           </span>
         </div>
         {errors.password && <p className="error-text">{errors.password.message}</p>}
+        <p className="hint-text">
+          Min 8 characters, first letter capital, at least one special symbol (@ # $ ! etc.)
+        </p>
 
         <label className="field-label">Confirm Password</label>
         <div className="password-wrapper">

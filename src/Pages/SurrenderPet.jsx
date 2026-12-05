@@ -12,7 +12,39 @@ const FORM_FIELDS = [
   "contactNumber",
   "reason",
   "notes",
+  "image",
 ];
+
+// Photo ko chhota karke (max 800px) text me badalta hai, taaki database halka rahe
+const readAndResizeImage = (file) =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+
+    reader.onload = () => {
+      const img = new Image();
+
+      img.onload = () => {
+        const maxSize = 800;
+        const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+        resolve(canvas.toDataURL("image/jpeg", 0.8));
+      };
+
+      img.onerror = () => reject(new Error("Invalid image"));
+      img.src = reader.result;
+    };
+
+    reader.onerror = () => reject(new Error("Could not read file"));
+    reader.readAsDataURL(file);
+  });
 
 const SurrenderPet = () => {
   const navigate = useNavigate();
@@ -26,6 +58,7 @@ const SurrenderPet = () => {
     contactNumber: "",
     reason: "",
     notes: "",
+    image: "",
   });
   const [errors, setErrors] = useState({});
   const [pageError, setPageError] = useState("");
@@ -36,6 +69,38 @@ const SurrenderPet = () => {
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
     setErrors({ ...errors, [e.target.name]: "" });
+  };
+
+  const handleImageChange = async (e) => {
+    const file = e.target.files[0];
+
+    if (!file) {
+      return;
+    }
+
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      setFormData((prev) => ({ ...prev, image: "" }));
+      setErrors((prev) => ({ ...prev, image: "Only JPG, PNG or WEBP photo is allowed" }));
+      e.target.value = "";
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      setFormData((prev) => ({ ...prev, image: "" }));
+      setErrors((prev) => ({ ...prev, image: "Photo must be smaller than 5 MB" }));
+      e.target.value = "";
+      return;
+    }
+
+    try {
+      const dataUrl = await readAndResizeImage(file);
+      setFormData((prev) => ({ ...prev, image: dataUrl }));
+      setErrors((prev) => ({ ...prev, image: "" }));
+    } catch {
+      setFormData((prev) => ({ ...prev, image: "" }));
+      setErrors((prev) => ({ ...prev, image: "Could not read this photo, try another one" }));
+      e.target.value = "";
+    }
   };
 
   const handleSubmit = async (e) => {
@@ -58,6 +123,10 @@ const SurrenderPet = () => {
 
     if (!formData.reason.trim()) {
       newErrors.reason = "Reason is required";
+    }
+
+    if (!formData.image) {
+      newErrors.image = "Pet photo is required";
     }
 
     if (Object.keys(newErrors).length > 0) {
@@ -225,6 +294,17 @@ Status: ${submittedRequest.status}
           rows="2"
         />
         {errors.notes && <p className="error-text">{errors.notes}</p>}
+
+        <label className="field-label">Pet Photo (required)</label>
+        <input type="file" accept="image/png, image/jpeg, image/webp" onChange={handleImageChange} />
+        {formData.image && (
+          <img
+            src={formData.image}
+            alt="Pet preview"
+            style={{ width: "100%", maxHeight: "220px", objectFit: "cover", borderRadius: "10px" }}
+          />
+        )}
+        {errors.image && <p className="error-text">{errors.image}</p>}
 
         {pageError && <p className="error-text">{pageError}</p>}
 

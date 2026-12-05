@@ -14,14 +14,15 @@ const AdoptForm = () => {
   // Adoption me sirf pets jayenge (products Order form se)
   const petsToAdopt = cart.filter((item) => item.itemType === "pet");
 
+  // Login wale user ki details form me pehle se bhar do (user badal bhi sakta hai)
   const [formData, setFormData] = useState({
-    fullName: "",
-    email: "",
-    mobile: "",
-    address: "",
+    fullName: user?.username || "",
+    email: user?.email || "",
+    mobile: user?.mobile || "",
+    address: user?.address || "",
     housingType: "My Own House",
     hasOtherPets: "No",
-    reason: "",
+    reason: "I want to give this pet a loving and caring home.",
   });
   const [errors, setErrors] = useState({});
   const [pageError, setPageError] = useState("");

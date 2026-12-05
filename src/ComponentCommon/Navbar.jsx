@@ -2,6 +2,7 @@ import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useState, useEffect } from "react";
 import { useCart } from "../context/CartContext";
 import { useWishlist } from "../context/WishlistContext";
+import ProfileModal from "./ProfileModal";
 
 const Navbar = () => {
   const navigate = useNavigate();
@@ -11,6 +12,7 @@ const Navbar = () => {
   const user = JSON.parse(localStorage.getItem("currentUser"));
 
   const [isDark, setIsDark] = useState(() => localStorage.getItem("theme") === "dark");
+  const [showProfile, setShowProfile] = useState(false);
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", isDark ? "dark" : "light");
@@ -24,6 +26,7 @@ const Navbar = () => {
 
   const handleLogout = () => {
     localStorage.removeItem("currentUser");
+    setShowProfile(false);
     navigate("/login");
   };
 
@@ -71,6 +74,7 @@ const Navbar = () => {
         <Link to="/">Home</Link>
         <Link to="/pets">Pets</Link>
         <Link to="/products">Products</Link>
+        {user && <Link to="/dashboard">Send a Pet to Shelter</Link>}
         <Link to="/wishlist">Wishlist ({wishlist.length})</Link>
         <Link to="/cart">Cart ({cart.length})</Link>
         {user && <Link to="/order-history">My Orders</Link>}
@@ -79,9 +83,14 @@ const Navbar = () => {
         </button>
         {user ? (
           <>
-            <Link to="/dashboard" className="nav-welcome">
+            <button
+              type="button"
+              className="nav-welcome"
+              style={{ background: "transparent", padding: 0 }}
+              onClick={() => setShowProfile(true)}
+            >
               Welcome, {user.username || user.name}
-            </Link>
+            </button>
             <button onClick={handleLogout} className="nav-btn">Logout</button>
           </>
         ) : (
@@ -91,6 +100,10 @@ const Navbar = () => {
           </>
         )}
       </div>
+
+      {showProfile && user && (
+        <ProfileModal user={user} onClose={() => setShowProfile(false)} />
+      )}
     </nav>
   );
 };

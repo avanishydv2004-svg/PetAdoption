@@ -604,7 +604,8 @@ img {
   font-size: 12px;
 }
 
-.error-text {
+.error-text,
+.auth-form p.error-text {
   color: var(--accent-red);
   text-align: center;
   font-size: 14px;
@@ -1238,10 +1239,20 @@ img {
   border-radius: 8px;
 }
 
-.action-cell {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
+/* td ko table-cell hi rehne do (flex karne se row-line tedhi ho jati thi) */
+.admin-table td.action-cell {
+  display: table-cell;
+  vertical-align: middle;
+}
+
+.admin-table td.action-cell > button {
+  display: inline-block;
+  margin: 3px 8px 3px 0;
+}
+
+.admin-table td.action-cell > small {
+  display: block;
+  margin-top: 4px;
 }
 
 .toggle-status-btn {
@@ -1568,4 +1579,5 @@ img {
 
 .wishlist-heart-btn.active {
   background: #fff0f0;
--91`
+  color: var(--accent-red);
+}
