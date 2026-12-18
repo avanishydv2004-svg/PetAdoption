@@ -19,6 +19,7 @@ export const SearchProvider = ({ children }) => {
         searchTerm,
         setSearchTerm,
         typeFilters,
+        setTypeFilters,
         toggleTypeFilter,
         vaccinationFilter,
         setVaccinationFilter,

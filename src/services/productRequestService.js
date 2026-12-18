@@ -32,3 +32,11 @@ export const markAsDelivered = async (id) => {
   const response = await axios.patch(`${PRODUCT_REQUEST_URL}/${id}/deliver`);
   return response.data;
 };
+
+// User: "Cancel" button
+export const cancelProductRequest = async (id, userId) => {
+  const response = await axios.patch(`${PRODUCT_REQUEST_URL}/${id}/cancel`, null, {
+    params: { userId },
+  });
+  return response.data;
+};

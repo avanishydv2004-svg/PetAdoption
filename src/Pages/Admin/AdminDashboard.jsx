@@ -5,7 +5,12 @@ import { getAllProducts } from "../../services/productService";
 import { getAllAdoptions } from "../../services/adoptionService";
 import { getAllProductRequests } from "../../services/productRequestService";
 import { getAllSurrenderRequests } from "../../services/surrenderService";
+import { getAllVaccinationRequests } from "../../services/vaccinationService";
 import { getApiError } from "../../services/apiHelper";
+
+// Pending = na kaam hua (done) aur na cancel hua
+const isPending = (request, doneStatus) =>
+  request.status !== doneStatus && request.status !== "Cancelled";
 
 // Har box par click karne par kya list khulegi aur kaise dikhegi
 const VIEWS = {
@@ -22,7 +27,7 @@ const VIEWS = {
   pending: {
     title: "⏳ Pending Adoption Requests",
     kind: "adoption",
-    load: async () => (await getAllAdoptions()).filter((r) => r.status !== "Adopted"),
+    load: async () => (await getAllAdoptions()).filter((r) => isPending(r, "Adopted")),
   },
   products: {
     title: "🛒 All Products",
@@ -37,7 +42,7 @@ const VIEWS = {
   pendingProductRequests: {
     title: "⏳ Pending Product Requests",
     kind: "productRequest",
-    load: async () => (await getAllProductRequests()).filter((r) => r.status !== "Delivered"),
+    load: async () => (await getAllProductRequests()).filter((r) => isPending(r, "Delivered")),
   },
   surrenders: {
     title: "🐕 All Surrender Requests",
@@ -47,7 +52,17 @@ const VIEWS = {
   pendingSurrenders: {
     title: "⏳ Pending Surrender Requests",
     kind: "surrender",
-    load: async () => (await getAllSurrenderRequests()).filter((r) => r.status !== "Reviewed"),
+    load: async () => (await getAllSurrenderRequests()).filter((r) => isPending(r, "Reviewed")),
+  },
+  vaccinations: {
+    title: "💉 All Vaccination Requests",
+    kind: "vaccination",
+    load: () => getAllVaccinationRequests(),
+  },
+  pendingVaccinations: {
+    title: "⏳ Pending Vaccination Requests",
+    kind: "vaccination",
+    load: async () => (await getAllVaccinationRequests()).filter((r) => isPending(r, "Completed")),
   },
 };
 
@@ -146,6 +161,30 @@ const renderTable = (kind, rows) => {
     );
   }
 
+  if (kind === "vaccination") {
+    return (
+      <table className="admin-table">
+        <thead>
+          <tr>
+            <th>Request ID</th><th>Pet</th><th>Submitted By</th><th>Vaccine</th><th>Date</th><th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((req) => (
+            <tr key={req.id}>
+              <td>{req.id}</td>
+              <td>{req.petType}{req.petName ? ` (${req.petName})` : ""}</td>
+              <td>{req.submittedBy}</td>
+              <td>{req.vaccineType}</td>
+              <td>{req.preferredDate}</td>
+              <td>{req.status}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    );
+  }
+
   return (
     <table className="admin-table">
       <thead>
@@ -231,6 +270,8 @@ const AdminDashboard = () => {
     { view: "pendingProductRequests", label: "Pending Product Requests", value: stats?.pendingProductRequests },
     { view: "surrenders", label: "Total Surrender Requests", value: stats?.totalSurrenderRequests },
     { view: "pendingSurrenders", label: "Pending Surrender Requests", value: stats?.pendingSurrenderRequests },
+    { view: "vaccinations", label: "Total Vaccination Requests", value: stats?.totalVaccinationRequests },
+    { view: "pendingVaccinations", label: "Pending Vaccination Requests", value: stats?.pendingVaccinationRequests },
   ];
 
   return (

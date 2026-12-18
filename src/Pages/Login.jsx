@@ -68,6 +68,10 @@ const Login = () => {
           <p className="success-text">Registration successful! Please login.</p>
         )}
 
+        {location.state?.passwordReset && (
+          <p className="success-text">Password reset successful! Please login with your new password.</p>
+        )}
+
         <label className="field-label">Username</label>
         <input
           type="text"
@@ -90,6 +94,10 @@ const Login = () => {
           </span>
         </div>
         {errors.password && <p className="error-text">{errors.password.message}</p>}
+
+        <p style={{ textAlign: "right", margin: "0" }}>
+          <Link to="/forgot-password">Forgot Password?</Link>
+        </p>
 
         <button type="submit" disabled={isSubmitting}>
           {isSubmitting ? "Logging in..." : "Login"}

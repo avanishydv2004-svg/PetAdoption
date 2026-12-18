@@ -1,7 +1,10 @@
 import { useState, useEffect } from "react";
-import petTypes from "../../data/petTypes";
+import petTypes, { mergeOptions, checkNewOption, cleanOptionName, findOption } from "../../data/petTypes";
 import { getAllPets, createPet, updatePet, deletePet } from "../../services/petService";
 import { getApiError } from "../../services/apiHelper";
+
+// Dropdown ka last option, jisse admin naya type likh sakta hai
+const NEW_OPTION = "__new__";
 
 const emptyForm = {
   name: "",
@@ -23,9 +26,13 @@ const ManagePets = () => {
   const [showForm, setShowForm] = useState(false);
   const [editId, setEditId] = useState(null);
   const [formData, setFormData] = useState(emptyForm);
+  const [newType, setNewType] = useState("");
   const [errors, setErrors] = useState({});
   const [pageError, setPageError] = useState("");
   const [saving, setSaving] = useState(false);
+
+  // Shuru ke type + jo type database ke pets me hain
+  const typeOptions = mergeOptions(petTypes, petList.map((pet) => pet.type));
 
   const loadPets = async () => {
     try {
@@ -46,8 +53,14 @@ const ManagePets = () => {
     setErrors({ ...errors, [name]: "" });
   };
 
+  const handleNewTypeChange = (e) => {
+    setNewType(e.target.value);
+    setErrors({ ...errors, type: "" });
+  };
+
   const resetForm = () => {
     setFormData(emptyForm);
+    setNewType("");
     setErrors({});
     setEditId(null);
     setShowForm(false);
@@ -63,9 +76,9 @@ const ManagePets = () => {
   };
 
   // Backend ko wahi data bhejte hain jo PetRequest maangta hai
-  const toPayload = () => ({
+  const toPayload = (finalType) => ({
     name: formData.name,
-    type: formData.type,
+    type: finalType,
     breed: formData.breed,
     age: formData.age,
     gender: formData.gender,
@@ -80,15 +93,31 @@ const ManagePets = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setSaving(true);
     setErrors({});
     setPageError("");
 
+    // Agar "Add new type" chuna hai to naya naam check karo
+    let finalType = formData.type;
+
+    if (formData.type === NEW_OPTION) {
+      const problem = checkNewOption(newType);
+
+      if (problem) {
+        setErrors({ type: problem });
+        return;
+      }
+
+      const cleaned = cleanOptionName(newType);
+      finalType = findOption(typeOptions, cleaned) || cleaned;
+    }
+
+    setSaving(true);
+
     try {
       if (editId) {
-        await updatePet(editId, toPayload());
+        await updatePet(editId, toPayload(finalType));
       } else {
-        await createPet(toPayload());
+        await createPet(toPayload(finalType));
       }
 
       await loadPets();
@@ -119,6 +148,7 @@ const ManagePets = () => {
       stock: pet.stock,
       vaccinated: pet.vaccinated,
     });
+    setNewType("");
     setErrors({});
     setEditId(pet.id);
     setShowForm(true);
@@ -160,10 +190,21 @@ const ManagePets = () => {
           {errors.name && <p className="error-text">{errors.name}</p>}
 
           <select name="type" value={formData.type} onChange={handleChange}>
-            {petTypes.map((type) => (
+            {typeOptions.map((type) => (
               <option key={type} value={type}>{type}</option>
             ))}
+            <option value={NEW_OPTION}>➕ Add new type...</option>
           </select>
+          {formData.type === NEW_OPTION && (
+            <input
+              type="text"
+              placeholder="Type the new pet type (e.g. Parrot)"
+              value={newType}
+              onChange={handleNewTypeChange}
+              maxLength="20"
+              autoFocus
+            />
+          )}
           {errors.type && <p className="error-text">{errors.type}</p>}
 
           <input type="text" name="breed" placeholder="Breed" value={formData.breed} onChange={handleChange} />

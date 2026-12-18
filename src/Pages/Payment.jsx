@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate, useLocation, Link } from "react-router-dom";
 import { useCart } from "../context/CartContext";
 import { payForAdoptions } from "../services/adoptionService";
+import { createAdoptionPaymentOrder, openRazorpayCheckout } from "../services/paymentService";
 import { getApiError } from "../services/apiHelper";
 
 const Payment = () => {
@@ -14,8 +15,6 @@ const Payment = () => {
   const requests = location.state?.requests || [];
 
   const [paymentMethod, setPaymentMethod] = useState("online");
-  const [upiId, setUpiId] = useState("");
-  const [upiError, setUpiError] = useState("");
   const [payError, setPayError] = useState("");
   const [paying, setPaying] = useState(false);
 
@@ -31,22 +30,37 @@ const Payment = () => {
   const totalFee = requests.reduce((sum, r) => sum + r.unitPrice * r.quantity, 0);
 
   const handlePayment = async () => {
-    setUpiError("");
     setPayError("");
-
-    if (paymentMethod === "online" && !/^[\w.-]+@[\w.-]+$/.test(upiId)) {
-      setUpiError("Enter a valid UPI ID (e.g. name@upi)");
-      return;
-    }
-
     setPaying(true);
 
     try {
+      const requestIds = requests.map((r) => r.id);
+      let razorpayDetails = {};
+
+      if (paymentMethod === "online") {
+        // 1. Backend se Razorpay order banwao
+        const order = await createAdoptionPaymentOrder({ userId: user.id, requestIds });
+
+        // 2. Razorpay popup kholo (card / UPI / net banking)
+        const response = await openRazorpayCheckout({
+          order,
+          user,
+          description: "Pet adoption fee",
+        });
+
+        razorpayDetails = {
+          razorpayOrderId: response.razorpay_order_id,
+          razorpayPaymentId: response.razorpay_payment_id,
+          razorpaySignature: response.razorpay_signature,
+        };
+      }
+
+      // 3. Backend payment verify karke adoption pakka karta hai
       const paid = await payForAdoptions({
         userId: user.id,
-        requestIds: requests.map((r) => r.id),
+        requestIds,
         paymentMode: paymentMethod,
-        upiId: paymentMethod === "online" ? upiId : null,
+        ...razorpayDetails,
       });
 
       // Pet ki jaankari (breed, age, vaccination) confirmation page ke liye
@@ -55,20 +69,17 @@ const Payment = () => {
       clearCartByType("pet");
       navigate("/confirmation", { state: { requests: paid, items } });
     } catch (error) {
-      const { fieldErrors, message } = getApiError(error);
+      if (error.isPaymentError) {
+        setPayError(error.message);
+      } else {
+        const { fieldErrors, message } = getApiError(error);
+        const otherMessages = Object.values(fieldErrors);
 
-      if (fieldErrors.upiId) {
-        setUpiError(fieldErrors.upiId);
+        setPayError([message, ...otherMessages].filter(Boolean).join(" "));
+
+        // Price ya stock badla ho to cart taaza kar do
+        syncCart().catch(() => {});
       }
-
-      const otherMessages = Object.entries(fieldErrors)
-        .filter(([field]) => field !== "upiId")
-        .map(([, msg]) => msg);
-
-      setPayError([message, ...otherMessages].filter(Boolean).join(" "));
-
-      // Price ya stock badla ho to cart taaza kar do
-      syncCart().catch(() => {});
     } finally {
       setPaying(false);
     }
@@ -104,26 +115,11 @@ const Payment = () => {
               checked={paymentMethod === "online"}
               onChange={() => setPaymentMethod("online")}
             />
-            <span>💳 <strong>Online Payment (Pay Now via UPI)</strong></span>
+            <span>💳 <strong>Online Payment (Razorpay)</strong></span>
           </div>
           <p className="payment-option-desc">
-            Complete payment now using Google Pay, PhonePe, Paytm or BHIM UPI ID.
+            Pay securely now using UPI, Debit/Credit Card or Net Banking. A Razorpay payment window will open.
           </p>
-          {paymentMethod === "online" && (
-            <div className="upi-input-group">
-              <label className="field-label">Enter UPI ID</label>
-              <input
-                type="text"
-                placeholder="e.g. mobileNumber@ybl / username@upi"
-                value={upiId}
-                onChange={(e) => {
-                  setUpiId(e.target.value);
-                  setUpiError("");
-                }}
-              />
-              {upiError && <p className="error-text">{upiError}</p>}
-            </div>
-          )}
         </label>
 
         <label className={`payment-option ${paymentMethod === "reserve" ? "payment-option-active" : ""}`}>

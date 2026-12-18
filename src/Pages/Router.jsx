@@ -19,8 +19,10 @@ import ProductConfirmation from "./ProductConfirmation";
 import OrderHistory from "./OrderHistory";
 import Login from "./Login";
 import Register from "./Register";
+import ForgotPassword from "./ForgotPassword";
 import UserDashboard from "./UserDashboard";
 import SurrenderPet from "./SurrenderPet";
+import VaccinationRequest from "./VaccinationRequest";
 
 import AdminDashboard from "./Admin/AdminDashboard";
 import ManagePets from "./Admin/ManagePets";
@@ -28,6 +30,7 @@ import ManageRequests from "./Admin/ManageRequests";
 import ManageProducts from "./Admin/ManageProducts";
 import ProductRequests from "./Admin/ProductRequests";
 import SurrenderRequests from "./Admin/SurrenderRequests";
+import VaccinationRequests from "./Admin/VaccinationRequests";
 
 const AppRouter = () => {
   return (
@@ -41,6 +44,7 @@ const AppRouter = () => {
         <Route path="products/:id" element={<ProductDetails />} />
         <Route path="login" element={<Login />} />
         <Route path="register" element={<Register />} />
+        <Route path="forgot-password" element={<ForgotPassword />} />
 
         <Route
           path="wishlist"
@@ -130,6 +134,14 @@ const AppRouter = () => {
             </ProtectedRoute>
           }
         />
+        <Route
+          path="vaccination-request"
+          element={
+            <ProtectedRoute>
+              <VaccinationRequest />
+            </ProtectedRoute>
+          }
+        />
       </Route>
 
       {/* Admin Layout Routes */}
@@ -147,6 +159,7 @@ const AppRouter = () => {
         <Route path="manage-products" element={<ManageProducts />} />
         <Route path="product-requests" element={<ProductRequests />} />
         <Route path="surrender-requests" element={<SurrenderRequests />} />
+        <Route path="vaccination-requests" element={<VaccinationRequests />} />
       </Route>
 
       {/* Galat address likha ho to Home par bhej do */}

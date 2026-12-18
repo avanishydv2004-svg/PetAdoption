@@ -9,11 +9,15 @@ const formatDate = (timestamp) =>
     year: "numeric",
   });
 
-const getPaymentBadge = (paymentStatus) => {
-  if (paymentStatus === "Paid") {
+// Cancel hui request par payment badge bhi "CANCELLED" dikhta hai
+const getPaymentBadge = (request) => {
+  if (request.status === "Cancelled") {
+    return { label: "CANCELLED", color: "var(--accent-red)" };
+  }
+  if (request.paymentStatus === "Paid") {
     return { label: "PAID", color: "var(--accent-green)" };
   }
-  if (paymentStatus === "Cash on Delivery") {
+  if (request.paymentStatus === "Cash on Delivery") {
     return { label: "CASH ON DELIVERY", color: "var(--accent-yellow)" };
   }
   return { label: "NOT PAID", color: "var(--accent-red)" };
@@ -41,9 +45,9 @@ const ProductRequests = () => {
     loadRequests();
   }, []);
 
-  // "Delivered" button: ek baar hone ke baad kuch nahi badalta
+  // "Delivered" button: ek baar hone ke baad kuch nahi badalta, cancelled par chalta hi nahi
   const handleDeliver = async (request) => {
-    if (request.status === "Delivered") {
+    if (request.status === "Delivered" || request.status === "Cancelled") {
       return;
     }
 
@@ -62,10 +66,12 @@ const ProductRequests = () => {
       String(req.productId).includes(productIdSearch.trim());
 
     const isDelivered = req.status === "Delivered";
+    const isCancelled = req.status === "Cancelled";
     const matchesStatus =
       statusFilter === "All" ||
       (statusFilter === "Delivered" && isDelivered) ||
-      (statusFilter === "Pending" && !isDelivered);
+      (statusFilter === "Pending" && !isDelivered && !isCancelled) ||
+      (statusFilter === "Cancelled" && isCancelled);
 
     return matchesProductId && matchesStatus;
   });
@@ -86,6 +92,7 @@ const ProductRequests = () => {
           <option value="All">All Status</option>
           <option value="Delivered">Delivered</option>
           <option value="Pending">Pending</option>
+          <option value="Cancelled">Cancelled</option>
         </select>
       </div>
 
@@ -113,8 +120,9 @@ const ProductRequests = () => {
           <tbody>
             {filteredRequests.map((req) => {
               const isDelivered = req.status === "Delivered";
-              const canDeliver = Boolean(req.paymentStatus);
-              const badge = getPaymentBadge(req.paymentStatus);
+              const isCancelled = req.status === "Cancelled";
+              const canDeliver = Boolean(req.paymentStatus) && !isCancelled;
+              const badge = getPaymentBadge(req);
 
               return (
                 <tr key={req.id}>
@@ -130,32 +138,37 @@ const ProductRequests = () => {
                       {badge.label}
                     </span>
                   </td>
-                  <td className={isDelivered ? "status-approved" : "status-pending"}>
-                    {isDelivered ? "Delivered" : "Pending"}
+                  <td
+                    className={isDelivered ? "status-approved" : "status-pending"}
+                    style={isCancelled ? { color: "var(--accent-red)", fontWeight: "bold" } : undefined}
+                  >
+                    {isCancelled ? "Cancelled by User" : isDelivered ? "Delivered" : "Pending"}
                   </td>
                   <td className="action-cell">
                     <button
                       onClick={() => handleDeliver(req)}
-                      disabled={!isDelivered && !canDeliver}
+                      disabled={isCancelled || (!isDelivered && !canDeliver)}
                       className={`toggle-status-btn ${isDelivered ? "toggle-on" : "toggle-off"}`}
                       style={{
                         cursor: isDelivered ? "default" : canDeliver ? "pointer" : "not-allowed",
                         opacity: !isDelivered && !canDeliver ? 0.5 : 1,
                       }}
                       title={
-                        isDelivered
+                        isCancelled
+                          ? "Cancelled by the user"
+                          : isDelivered
                           ? "Already delivered"
                           : canDeliver
                           ? "Click to mark as delivered"
                           : "Payment not completed yet"
                       }
                     >
-                      {isDelivered ? "Delivered" : "Pending"}
+                      {isCancelled ? "Cancelled" : isDelivered ? "Delivered" : "Pending"}
                     </button>
                     <button onClick={() => setSelectedRequest(req)} className="btn-view-details">
                       View Details
                     </button>
-                    {!isDelivered && !canDeliver && (
+                    {!isDelivered && !canDeliver && !isCancelled && (
                       <small style={{ width: "100%", fontSize: "11px", color: "var(--text-faint)" }}>
                         Waiting for payment
                       </small>
@@ -174,6 +187,12 @@ const ProductRequests = () => {
             <button className="modal-close" onClick={() => setSelectedRequest(null)}>✕</button>
 
             <h2 className="confirmation-title">🛒 Product Order Details</h2>
+
+            {selectedRequest.status === "Cancelled" && (
+              <p style={{ color: "var(--accent-red)", fontWeight: "bold" }}>
+                ✖ This order was cancelled by the user.
+              </p>
+            )}
 
             <div className="confirmation-section">
               <h3 className="section-title">👤 Customer Information</h3>
@@ -208,19 +227,19 @@ const ProductRequests = () => {
                   <p>
                     <strong>Payment Mode:</strong>{" "}
                     {selectedRequest.paymentMode === "online"
-                      ? "Online Payment (UPI)"
+                      ? "Online Payment (Razorpay)"
                       : "Cash on Delivery"}
                   </p>
                   {selectedRequest.paymentMode === "online" && (
-                    <p><strong>UPI ID:</strong> {selectedRequest.upiId}</p>
+                    <p><strong>Payment ID:</strong> {selectedRequest.upiId}</p>
                   )}
                   <p>
                     <strong>Payment Status:</strong>{" "}
                     <span
                       className="status-badge"
-                      style={{ backgroundColor: getPaymentBadge(selectedRequest.paymentStatus).color }}
+                      style={{ backgroundColor: getPaymentBadge(selectedRequest).color }}
                     >
-                      {getPaymentBadge(selectedRequest.paymentStatus).label}
+                      {getPaymentBadge(selectedRequest).label}
                     </span>
                   </p>
                 </>

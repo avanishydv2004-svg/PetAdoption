@@ -29,9 +29,9 @@ const SurrenderRequests = () => {
     loadRequests();
   }, []);
 
-  // "Reviewed" button: ek baar hone ke baad kuch nahi badalta
+  // "Reviewed" button: ek baar hone ke baad kuch nahi badalta, cancelled par chalta hi nahi
   const handleReview = async (request) => {
-    if (request.status === "Reviewed") {
+    if (request.status === "Reviewed" || request.status === "Cancelled") {
       return;
     }
 
@@ -69,6 +69,7 @@ const SurrenderRequests = () => {
           <tbody>
             {requests.map((req) => {
               const isReviewed = req.status === "Reviewed";
+              const isCancelled = req.status === "Cancelled";
 
               return (
                 <tr key={req.id}>
@@ -86,17 +87,30 @@ const SurrenderRequests = () => {
                   <td>{req.submittedBy}</td>
                   <td>{req.contactNumber}</td>
                   <td>{req.foundLocation}</td>
-                  <td className={isReviewed ? "status-approved" : "status-pending"}>
-                    {req.status}
+                  <td
+                    className={isReviewed ? "status-approved" : "status-pending"}
+                    style={isCancelled ? { color: "var(--accent-red)", fontWeight: "bold" } : undefined}
+                  >
+                    {isCancelled ? "Cancelled by User" : req.status}
                   </td>
                   <td className="action-cell">
                     <button
                       onClick={() => handleReview(req)}
+                      disabled={isCancelled}
                       className={`toggle-status-btn ${isReviewed ? "toggle-on" : "toggle-off"}`}
-                      style={{ cursor: isReviewed ? "default" : "pointer" }}
-                      title={isReviewed ? "Already reviewed" : "Click to mark as reviewed"}
+                      style={{
+                        cursor: isReviewed ? "default" : isCancelled ? "not-allowed" : "pointer",
+                        opacity: isCancelled ? 0.5 : 1,
+                      }}
+                      title={
+                        isCancelled
+                          ? "Cancelled by the user"
+                          : isReviewed
+                          ? "Already reviewed"
+                          : "Click to mark as reviewed"
+                      }
                     >
-                      {isReviewed ? "Reviewed" : "Pending"}
+                      {isCancelled ? "Cancelled" : isReviewed ? "Reviewed" : "Pending"}
                     </button>
                     <button onClick={() => setSelectedRequest(req)} className="btn-view-details">
                       View Details
@@ -115,6 +129,12 @@ const SurrenderRequests = () => {
             <button className="modal-close" onClick={() => setSelectedRequest(null)}>✕</button>
 
             <h2 className="confirmation-title">🐾 Surrender Request Details</h2>
+
+            {selectedRequest.status === "Cancelled" && (
+              <p style={{ color: "var(--accent-red)", fontWeight: "bold" }}>
+                ✖ This request was cancelled by the user.
+              </p>
+            )}
 
             <div className="confirmation-section">
               <h3 className="section-title">📋 Submission Info</h3>

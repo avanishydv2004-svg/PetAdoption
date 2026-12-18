@@ -9,11 +9,15 @@ const formatDate = (timestamp) =>
     year: "numeric",
   });
 
-const getPaymentBadge = (paymentStatus) => {
-  if (paymentStatus === "Paid") {
+// Cancel hui request par payment badge bhi "CANCELLED" dikhta hai
+const getPaymentBadge = (request) => {
+  if (request.status === "Cancelled") {
+    return { label: "CANCELLED", color: "var(--accent-red)" };
+  }
+  if (request.paymentStatus === "Paid") {
     return { label: "PAID", color: "var(--accent-green)" };
   }
-  if (paymentStatus === "Reserved") {
+  if (request.paymentStatus === "Reserved") {
     return { label: "RESERVED", color: "var(--accent-yellow)" };
   }
   return { label: "NOT PAID", color: "var(--accent-red)" };
@@ -41,9 +45,9 @@ const ManageRequests = () => {
     loadRequests();
   }, []);
 
-  // "Adopted" button: ek baar hone ke baad kuch nahi badalta
+  // "Adopted" button: ek baar hone ke baad kuch nahi badalta, cancelled par chalta hi nahi
   const handleAdopt = async (request) => {
-    if (request.status === "Adopted") {
+    if (request.status === "Adopted" || request.status === "Cancelled") {
       return;
     }
 
@@ -61,10 +65,12 @@ const ManageRequests = () => {
       petIdSearch.trim() === "" || String(req.petId).includes(petIdSearch.trim());
 
     const isAdopted = req.status === "Adopted";
+    const isCancelled = req.status === "Cancelled";
     const matchesStatus =
       statusFilter === "All" ||
       (statusFilter === "Adopted" && isAdopted) ||
-      (statusFilter === "Not Adopted" && !isAdopted);
+      (statusFilter === "Not Adopted" && !isAdopted && !isCancelled) ||
+      (statusFilter === "Cancelled" && isCancelled);
 
     return matchesPetId && matchesStatus;
   });
@@ -85,6 +91,7 @@ const ManageRequests = () => {
           <option value="All">All Status</option>
           <option value="Adopted">Adopted</option>
           <option value="Not Adopted">Not Adopted</option>
+          <option value="Cancelled">Cancelled</option>
         </select>
       </div>
 
@@ -112,8 +119,9 @@ const ManageRequests = () => {
           <tbody>
             {filteredRequests.map((req) => {
               const isAdopted = req.status === "Adopted";
-              const canAdopt = Boolean(req.paymentStatus);
-              const badge = getPaymentBadge(req.paymentStatus);
+              const isCancelled = req.status === "Cancelled";
+              const canAdopt = Boolean(req.paymentStatus) && !isCancelled;
+              const badge = getPaymentBadge(req);
 
               return (
                 <tr key={req.id}>
@@ -129,32 +137,37 @@ const ManageRequests = () => {
                       {badge.label}
                     </span>
                   </td>
-                  <td className={isAdopted ? "status-approved" : "status-pending"}>
-                    {isAdopted ? "Adopted" : "Not Adopted"}
+                  <td
+                    className={isAdopted ? "status-approved" : "status-pending"}
+                    style={isCancelled ? { color: "var(--accent-red)", fontWeight: "bold" } : undefined}
+                  >
+                    {isCancelled ? "Cancelled by User" : isAdopted ? "Adopted" : "Not Adopted"}
                   </td>
                   <td className="action-cell">
                     <button
                       onClick={() => handleAdopt(req)}
-                      disabled={!isAdopted && !canAdopt}
+                      disabled={isCancelled || (!isAdopted && !canAdopt)}
                       className={`toggle-status-btn ${isAdopted ? "toggle-on" : "toggle-off"}`}
                       style={{
                         cursor: isAdopted ? "default" : canAdopt ? "pointer" : "not-allowed",
                         opacity: !isAdopted && !canAdopt ? 0.5 : 1,
                       }}
                       title={
-                        isAdopted
+                        isCancelled
+                          ? "Cancelled by the user"
+                          : isAdopted
                           ? "Already adopted"
                           : canAdopt
                           ? "Click to mark as adopted"
                           : "Payment not completed yet"
                       }
                     >
-                      {isAdopted ? "Adopted" : "Not Adopted"}
+                      {isCancelled ? "Cancelled" : isAdopted ? "Adopted" : "Not Adopted"}
                     </button>
                     <button onClick={() => setSelectedRequest(req)} className="btn-view-details">
                       View Details
                     </button>
-                    {!isAdopted && !canAdopt && (
+                    {!isAdopted && !canAdopt && !isCancelled && (
                       <small style={{ width: "100%", fontSize: "11px", color: "var(--text-faint)" }}>
                         Waiting for payment
                       </small>
@@ -173,6 +186,12 @@ const ManageRequests = () => {
             <button className="modal-close" onClick={() => setSelectedRequest(null)}>✕</button>
 
             <h2 className="confirmation-title">✅ Adoption Details</h2>
+
+            {selectedRequest.status === "Cancelled" && (
+              <p style={{ color: "var(--accent-red)", fontWeight: "bold" }}>
+                ✖ This request was cancelled by the user.
+              </p>
+            )}
 
             <div className="confirmation-section">
               <h3 className="section-title">👤 Applicant Information</h3>
@@ -210,19 +229,19 @@ const ManageRequests = () => {
                   <p>
                     <strong>Payment Mode:</strong>{" "}
                     {selectedRequest.paymentMode === "online"
-                      ? "Online Payment (UPI)"
+                      ? "Online Payment (Razorpay)"
                       : "Pay at Adoption Center"}
                   </p>
                   {selectedRequest.paymentMode === "online" && (
-                    <p><strong>UPI ID:</strong> {selectedRequest.upiId}</p>
+                    <p><strong>Payment ID:</strong> {selectedRequest.upiId}</p>
                   )}
                   <p>
                     <strong>Payment Status:</strong>{" "}
                     <span
                       className="status-badge"
-                      style={{ backgroundColor: getPaymentBadge(selectedRequest.paymentStatus).color }}
+                      style={{ backgroundColor: getPaymentBadge(selectedRequest).color }}
                     >
-                      {getPaymentBadge(selectedRequest.paymentStatus).label}
+                      {getPaymentBadge(selectedRequest).label}
                     </span>
                   </p>
                 </>

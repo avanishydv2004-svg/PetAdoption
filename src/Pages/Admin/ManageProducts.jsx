@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { productCategories, mergeOptions, checkNewOption, cleanOptionName, findOption } from "../../data/petTypes";
 import {
   getAllProducts,
   createProduct,
@@ -6,6 +7,9 @@ import {
   deleteProduct,
 } from "../../services/productService";
 import { getApiError } from "../../services/apiHelper";
+
+// Dropdown ka last option, jisse admin nayi category likh sakta hai
+const NEW_OPTION = "__new__";
 
 const emptyForm = {
   name: "",
@@ -23,9 +27,16 @@ const ManageProducts = () => {
   const [showForm, setShowForm] = useState(false);
   const [editId, setEditId] = useState(null);
   const [formData, setFormData] = useState(emptyForm);
+  const [newCategory, setNewCategory] = useState("");
   const [errors, setErrors] = useState({});
   const [pageError, setPageError] = useState("");
   const [saving, setSaving] = useState(false);
+
+  // Shuru ki categories + jo categories database ke products me hain
+  const categoryOptions = mergeOptions(
+    productCategories,
+    productList.map((product) => product.category)
+  );
 
   const loadProducts = async () => {
     try {
@@ -45,8 +56,14 @@ const ManageProducts = () => {
     setErrors({ ...errors, [e.target.name]: "" });
   };
 
+  const handleNewCategoryChange = (e) => {
+    setNewCategory(e.target.value);
+    setErrors({ ...errors, category: "" });
+  };
+
   const resetForm = () => {
     setFormData(emptyForm);
+    setNewCategory("");
     setErrors({});
     setEditId(null);
     setShowForm(false);
@@ -62,9 +79,9 @@ const ManageProducts = () => {
   };
 
   // Backend ko wahi data bhejte hain jo ProductRequest maangta hai
-  const toPayload = () => ({
+  const toPayload = (finalCategory) => ({
     name: formData.name,
-    category: formData.category,
+    category: finalCategory,
     brand: formData.brand,
     fee: formData.fee === "" ? null : Number(formData.fee),
     image: formData.image,
@@ -75,15 +92,31 @@ const ManageProducts = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setSaving(true);
     setErrors({});
     setPageError("");
 
+    // Agar "Add new category" chuna hai to naya naam check karo
+    let finalCategory = formData.category;
+
+    if (formData.category === NEW_OPTION) {
+      const problem = checkNewOption(newCategory);
+
+      if (problem) {
+        setErrors({ category: problem });
+        return;
+      }
+
+      const cleaned = cleanOptionName(newCategory);
+      finalCategory = findOption(categoryOptions, cleaned) || cleaned;
+    }
+
+    setSaving(true);
+
     try {
       if (editId) {
-        await updateProduct(editId, toPayload());
+        await updateProduct(editId, toPayload(finalCategory));
       } else {
-        await createProduct(toPayload());
+        await createProduct(toPayload(finalCategory));
       }
 
       await loadProducts();
@@ -110,6 +143,7 @@ const ManageProducts = () => {
       stock: product.stock,
       status: product.status,
     });
+    setNewCategory("");
     setErrors({});
     setEditId(product.id);
     setShowForm(true);
@@ -151,12 +185,21 @@ const ManageProducts = () => {
           {errors.name && <p className="error-text">{errors.name}</p>}
 
           <select name="category" value={formData.category} onChange={handleChange}>
-            <option value="Food">Food</option>
-            <option value="Toy">Toy</option>
-            <option value="Accessory">Accessory</option>
-            <option value="Grooming">Grooming</option>
-            <option value="Housing">Housing</option>
+            {categoryOptions.map((category) => (
+              <option key={category} value={category}>{category}</option>
+            ))}
+            <option value={NEW_OPTION}>➕ Add new category...</option>
           </select>
+          {formData.category === NEW_OPTION && (
+            <input
+              type="text"
+              placeholder="Type the new category (e.g. Medicine)"
+              value={newCategory}
+              onChange={handleNewCategoryChange}
+              maxLength="20"
+              autoFocus
+            />
+          )}
           {errors.category && <p className="error-text">{errors.category}</p>}
 
           <input type="text" name="brand" placeholder="Brand" value={formData.brand} onChange={handleChange} />

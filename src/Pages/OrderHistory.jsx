@@ -1,9 +1,12 @@
 import { useState, useEffect } from "react";
-import { getUserAdoptions } from "../services/adoptionService";
-import { getUserProductRequests } from "../services/productRequestService";
+import { getUserAdoptions, cancelAdoption } from "../services/adoptionService";
+import { getUserProductRequests, cancelProductRequest } from "../services/productRequestService";
 import { getApiError } from "../services/apiHelper";
 
 const getPaymentInfo = (order) => {
+  if (order.status === "Cancelled") {
+    return { label: "CANCELLED", color: "var(--accent-red)", isPaid: false };
+  }
   if (order.paymentStatus === "Paid") {
     return { label: "PAID", color: "var(--accent-green)", isPaid: true };
   }
@@ -18,9 +21,16 @@ const getPaymentInfo = (order) => {
 
 const getPaymentModeLabel = (order) => {
   if (!order.paymentMode) return "Not selected yet";
-  if (order.paymentMode === "online") return "Online Payment (UPI)";
+  if (order.paymentMode === "online") return "Online Payment (Razorpay)";
   return order.orderType === "pet" ? "Pay at Adoption Center" : "Cash on Delivery";
 };
+
+// Cancel tab tak ho sakta hai jab tak adoption/delivery nahi hui aur online paisa nahi gaya
+const canCancel = (order) =>
+  order.status !== "Cancelled" &&
+  order.status !== "Adopted" &&
+  order.status !== "Delivered" &&
+  order.paymentStatus !== "Paid";
 
 const formatDate = (timestamp) =>
   new Date(timestamp).toLocaleDateString("en-IN", {
@@ -82,6 +92,8 @@ const OrderHistory = () => {
   const [paymentFilter, setPaymentFilter] = useState("All");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [cancelError, setCancelError] = useState("");
+  const [cancellingKey, setCancellingKey] = useState("");
 
   useEffect(() => {
     const loadOrders = async () => {
@@ -113,6 +125,45 @@ const OrderHistory = () => {
 
     loadOrders();
   }, []);
+
+  // "Cancel" button: admin ko bhi request "Cancelled" dikhegi
+  const handleCancel = async (order) => {
+    const user = JSON.parse(localStorage.getItem("currentUser"));
+    const isPet = order.orderType === "pet";
+
+    if (!user || !user.id) {
+      setCancelError("Please logout and login again.");
+      return;
+    }
+
+    const question = `Cancel this ${isPet ? "adoption" : "order"} of ${order.name}?`;
+
+    if (!window.confirm(question)) {
+      return;
+    }
+
+    const key = `${order.orderType}-${order.requestId}`;
+    setCancellingKey(key);
+    setCancelError("");
+
+    try {
+      const updatedRequest = isPet
+        ? await cancelAdoption(order.requestId, user.id)
+        : await cancelProductRequest(order.requestId, user.id);
+
+      const updatedOrder = isPet ? toPetOrder(updatedRequest) : toProductOrder(updatedRequest);
+
+      setOrders((prev) =>
+        prev.map((o) =>
+          o.orderType === order.orderType && o.requestId === order.requestId ? updatedOrder : o
+        )
+      );
+    } catch (err) {
+      setCancelError(getApiError(err).message);
+    } finally {
+      setCancellingKey("");
+    }
+  };
 
   const filteredOrders = orders.filter((order) => {
     const matchesType = typeFilter === "All" || order.orderType === typeFilter;
@@ -149,7 +200,7 @@ Price per item: ${order.unitPrice > 0 ? "Rs. " + order.unitPrice : "N/A"}
 Total Amount: ${order.amount > 0 ? "Rs. " + order.amount : "N/A"}
 
 Payment Mode: ${getPaymentModeLabel(order)}
-${order.paymentMode === "online" ? `UPI ID: ${order.upiId}` : ""}
+${order.paymentMode === "online" ? `Payment ID: ${order.upiId}` : ""}
 Payment Status: ${info.label}
 Order Status: ${order.status}
 ${
@@ -198,6 +249,8 @@ Visiting Hours: 10:00 AM to 06:00 PM (Mon - Sat)`
         </p>
       )}
 
+      {cancelError && <p className="error-text">{cancelError}</p>}
+
       {loading && <p className="not-found">Loading your orders...</p>}
       {!loading && error && <p className="not-found">{error}</p>}
       {!loading && !error && orders.length === 0 && (
@@ -225,8 +278,11 @@ Visiting Hours: 10:00 AM to 06:00 PM (Mon - Sat)`
           <tbody>
             {filteredOrders.map((order) => {
               const info = getPaymentInfo(order);
+              const key = `${order.orderType}-${order.requestId}`;
+              const isCancelled = order.status === "Cancelled";
+
               return (
-                <tr key={`${order.orderType}-${order.requestId}`}>
+                <tr key={key}>
                   <td>{order.date}</td>
                   <td>{order.orderType === "pet" ? "🐾 Pet" : "🛒 Product"}</td>
                   <td>
@@ -240,7 +296,10 @@ Visiting Hours: 10:00 AM to 06:00 PM (Mon - Sat)`
                       {info.label}
                     </span>
                   </td>
-                  <td className={isGoodStatus(order.status) ? "status-approved" : "status-pending"}>
+                  <td
+                    className={isGoodStatus(order.status) ? "status-approved" : "status-pending"}
+                    style={isCancelled ? { color: "var(--accent-red)", fontWeight: "bold" } : undefined}
+                  >
                     {order.status}
                   </td>
                   <td className="action-cell">
@@ -254,6 +313,17 @@ Visiting Hours: 10:00 AM to 06:00 PM (Mon - Sat)`
                     >
                       ⬇️ Receipt
                     </button>
+                    {canCancel(order) && (
+                      <button
+                        onClick={() => handleCancel(order)}
+                        disabled={cancellingKey === key}
+                        className="btn-view-details"
+                        style={{ backgroundColor: "var(--accent-red)" }}
+                        title="Cancel before adoption / delivery"
+                      >
+                        {cancellingKey === key ? "Cancelling..." : "✖ Cancel"}
+                      </button>
+                    )}
                   </td>
                 </tr>
               );
@@ -313,7 +383,7 @@ Visiting Hours: 10:00 AM to 06:00 PM (Mon - Sat)`
               <h3 className="section-title">💳 Payment Details</h3>
               <p><strong>Payment Mode:</strong> {getPaymentModeLabel(selectedOrder)}</p>
               {selectedOrder.paymentMode === "online" && (
-                <p><strong>UPI ID:</strong> {selectedOrder.upiId}</p>
+                <p><strong>Payment ID:</strong> {selectedOrder.upiId}</p>
               )}
               <p>
                 <strong>Payment Status:</strong>{" "}

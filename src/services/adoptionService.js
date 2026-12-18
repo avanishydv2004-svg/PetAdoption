@@ -32,3 +32,11 @@ export const markAsAdopted = async (id) => {
   const response = await axios.patch(`${ADOPTION_URL}/${id}/adopt`);
   return response.data;
 };
+
+// User: "Cancel" button
+export const cancelAdoption = async (id, userId) => {
+  const response = await axios.patch(`${ADOPTION_URL}/${id}/cancel`, null, {
+    params: { userId },
+  });
+  return response.data;
+};

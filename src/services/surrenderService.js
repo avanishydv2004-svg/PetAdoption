@@ -26,3 +26,11 @@ export const markAsReviewed = async (id) => {
   const response = await axios.patch(`${SURRENDER_URL}/${id}/review`);
   return response.data;
 };
+
+// User: "Cancel" button
+export const cancelSurrenderRequest = async (id, userId) => {
+  const response = await axios.patch(`${SURRENDER_URL}/${id}/cancel`, null, {
+    params: { userId },
+  });
+  return response.data;
+};

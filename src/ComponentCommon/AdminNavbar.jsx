@@ -27,6 +27,7 @@ const AdminNavbar = () => {
         <Link to="/admin/manage-products">Manage Products</Link>
         <Link to="/admin/product-requests">Product Requests</Link>
         <Link to="/admin/surrender-requests">Surrender Requests</Link>
+        <Link to="/admin/vaccination-requests">Vaccination Requests</Link>
         <button onClick={toggleTheme} className="theme-toggle-btn">
           {isDark ? "☀️" : "🌙"}
         </button>

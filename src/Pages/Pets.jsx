@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { useState, useEffect } from "react";
-import petTypes from "../data/petTypes";
+import petTypes, { mergeOptions } from "../data/petTypes";
 import { getAllPets } from "../services/petService";
 import { getApiError } from "../services/apiHelper";
 import { useSearch } from "../context/SearchContext";
@@ -35,6 +35,9 @@ const Pets = () => {
 
     loadPets();
   }, []);
+
+  // Shuru ke type + jo naye type admin ne add kiye (database ke pets se)
+  const typeOptions = mergeOptions(petTypes, allPets.map((pet) => pet.type));
 
   const filteredPets = allPets.filter((pet) => {
     const matchesSearch = pet.name.toLowerCase().includes(searchTerm.toLowerCase());
@@ -72,7 +75,7 @@ const Pets = () => {
 
           {showTypeDropdown && (
             <div className="type-dropdown-menu">
-              {petTypes.map((type) => (
+              {typeOptions.map((type) => (
                 <label key={type} className="type-checkbox">
                   <input
                     type="checkbox"
